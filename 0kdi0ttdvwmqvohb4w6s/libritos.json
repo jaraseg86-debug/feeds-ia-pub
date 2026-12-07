@@ -1,0 +1,23 @@
+[
+ {
+  "numero": 3,
+  "titulo": "PRUEBA Jotdown",
+  "subtitulo": "",
+  "encuadernacion": "grapado",
+  "hojas_por_cuadernillo": 4,
+  "articulos": [
+   "20261207-dios-era-de-carbono-bc7f",
+   "20261207-inencontrables-la-escritura-en-el-margen-5d8a",
+   "20261207-el-problema-no-es-pangram-sino-los-vagos-5d33"
+  ],
+  "fecha": "2026-12-07T20:49:20+00:00",
+  "paginas_a5": 25,
+  "paginas_en_blanco": 3,
+  "hojas_a4": 7,
+  "cuadernillos": 1,
+  "pdf_lectura": "https://github.com/jaraseg86-debug/feeds-ia/releases/download/librito-03/librito-03-prueba-jotdown-lectura-A5.pdf",
+  "pdf_imprimir": "https://github.com/jaraseg86-debug/feeds-ia/releases/download/librito-03/librito-03-prueba-jotdown-imprimir-A4-grapado.pdf",
+  "epub": "https://github.com/jaraseg86-debug/feeds-ia/releases/download/librito-03/librito-03-prueba-jotdown.epub",
+  "release": "https://github.com/jaraseg86-debug/feeds-ia/releases/tag/librito-03"
+ }
+]

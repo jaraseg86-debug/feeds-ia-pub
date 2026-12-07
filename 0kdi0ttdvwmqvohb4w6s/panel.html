@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel · feeds-ia</title>
+<style>
+:root{--fondo:#f6f4ef;--papel:#fff;--texto:#1f2328;--suave:#6b6f76;--borde:#e2ded5;--acento:#1d6f5f;--acento-claro:#e3f1ed;--aviso:#b3261e;--aviso-claro:#fbeaea}
+@media (prefers-color-scheme:dark){:root{--fondo:#141618;--papel:#1d2023;--texto:#e8e6e1;--suave:#9aa0a6;--borde:#30343a;--acento:#5cc4ad;--acento-claro:#1d3530;--aviso:#ff8a80;--aviso-claro:#3a2222}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:820px;margin:auto;padding:16px 12px 110px}
+h1{font-size:1.45rem;margin:.2em 0}
+h2{font-size:1.05rem;margin:1.6em 0 .6em}
+.sub,.m{color:var(--suave);font-size:.85rem}
+.caja{background:var(--papel);border:1px solid var(--borde);border-radius:12px;padding:14px;margin-bottom:10px}
+input,select,textarea{width:100%;font:inherit;color:inherit;background:var(--fondo);border:1px solid var(--borde);border-radius:8px;padding:8px 10px}
+textarea{min-height:110px;resize:vertical}
+input[type=checkbox]{width:auto;accent-color:var(--acento)}
+label.campo{display:block;margin:10px 0 4px;font-size:.85rem;color:var(--suave)}
+button,a.boton{font:inherit;border:1px solid var(--borde);background:var(--papel);color:var(--texto);border-radius:8px;padding:7px 12px;cursor:pointer;text-decoration:none;display:inline-block}
+button.principal{background:var(--acento);border-color:var(--acento);color:#fff}
+button.peligro{color:var(--aviso);border-color:var(--aviso)}
+button.mini{padding:3px 9px;font-size:.85rem}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crece{flex:1;min-width:0}
+.grupo-cab{display:flex;gap:10px;align-items:center;cursor:pointer}
+.grupo-cab .t{font-weight:600}
+.etq{font-size:.72rem;padding:2px 8px;border-radius:20px;background:var(--acento-claro);color:var(--acento);white-space:nowrap}
+.feed{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:8px 0;border-bottom:1px solid var(--borde)}
+.feed:last-child{border-bottom:none}
+.feed .inputs{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);gap:6px}
+@media (max-width:560px){.feed .inputs{grid-template-columns:1fr}}
+.botones{display:flex;gap:4px;align-items:start}
+.aviso{background:var(--aviso-claro);color:var(--aviso);border-radius:8px;padding:8px 10px;font-size:.88rem;margin:8px 0}
+.ok{background:var(--acento-claro);color:var(--acento);border-radius:8px;padding:8px 10px;font-size:.88rem;margin:8px 0}
+.barra{position:fixed;left:0;right:0;bottom:0;background:var(--papel);border-top:1px solid var(--borde);padding:10px 12px}
+.barra .fila{max-width:820px;margin:auto;justify-content:space-between}
+details summary{cursor:pointer;color:var(--suave);font-size:.88rem;margin-top:10px}
+code{font-size:.8rem;word-break:break-all}
+.oculto{display:none}
+label.fila{flex-wrap:nowrap;align-items:flex-start}
+label.fila input{margin-top:3px;flex:none}
+label.fila span{flex:1}
+.opml li{list-style:none;padding:4px 0}
+.opml ul{padding:0;margin:6px 0;max-height:260px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+  <h1>Panel</h1>
+  <p class="sub">Gestiona los grupos que procesa la IA, sus feeds y sus instrucciones. Al guardar, GitHub vuelve a generar los feeds en unos minutos. <a href="index.html" style="color:var(--suave)">Volver</a></p>
+
+  <!-- Conexión -->
+  <div id="conexion" class="caja">
+    <b>Conectar con tu repositorio privado</b>
+    <p class="m">Necesitas un token de GitHub que solo da acceso a <code>feeds-ia</code>. Se guarda únicamente en este navegador.</p>
+    <details><summary>Cómo crear el token (una vez)</summary>
+      <ol class="m">
+        <li>Abre github.com/settings/personal-access-tokens/new</li>
+        <li>Nombre: «panel feeds-ia». Caducidad: la que prefieras (p. ej. 1 año).</li>
+        <li><i>Repository access</i> → <i>Only select repositories</i> → <b>feeds-ia</b>.</li>
+        <li><i>Permissions</i> → <b>Contents: Read and write</b> (y, si quieres ver el estado de las ejecuciones, <b>Actions: Read</b>).</li>
+        <li>Genera el token, cópialo y pégalo aquí.</li>
+      </ol>
+    </details>
+    <label class="campo" for="token">Token</label>
+    <input id="token" type="password" autocomplete="off" placeholder="github_pat_…">
+    <div class="fila" style="margin-top:8px"><button id="conectar" class="principal">Conectar</button></div>
+    <div id="err-conexion" class="aviso oculto"></div>
+  </div>
+
+  <div id="app" class="oculto">
+    <div class="fila" style="justify-content:space-between">
+      <span id="estado-repo" class="m"></span>
+      <span class="fila"><button id="opml-exportar" class="mini">OPML para Inoreader</button><button id="desconectar" class="mini">Desconectar</button></span>
+    </div>
+    <div id="ejecuciones" class="m" style="margin-top:6px"></div>
+
+    <h2>Grupos que procesa la IA</h2>
+    <div id="grupos"></div>
+    <div class="caja">
+      <b>Nuevo grupo</b>
+      <div class="fila" style="margin-top:8px">
+        <input id="nuevo-titulo" placeholder="Título (p. ej. Tecnología educativa)" style="flex:1 1 100%">
+        <select id="nuevo-tipo" style="flex:1">
+          <option value="filtro">Filtro (feed normal filtrado)</option>
+          <option value="noticias">Noticias (tabla resumen)</option>
+          <option value="eventos">Eventos (agenda)</option>
+          <option value="portadas">Portadas de periódicos</option>
+        </select>
+        <button id="crear-grupo" class="principal">Crear</button>
+      </div>
+      <div id="err-nuevo" class="aviso oculto"></div>
+    </div>
+
+    <h2>Kindle semanal</h2>
+    <div id="kindle"></div>
+
+    <h2>Ajustes generales</h2>
+    <div class="caja">
+      <label class="campo" for="max-art">Máximo de artículos nuevos por grupo en cada ejecución</label>
+      <input id="max-art" type="number" min="1" max="100">
+      <label class="campo" for="pausa">Segundos entre llamadas a la IA</label>
+      <input id="pausa" type="number" min="0" max="60">
+    </div>
+  </div>
+</main>
+
+<div id="barra" class="barra oculto"><div class="fila">
+  <span id="cambios" class="m">Sin cambios</span>
+  <span class="fila"><button id="descartar" class="mini">Descartar</button><button id="guardar" class="principal">Guardar cambios</button></span>
+</div></div>
+
+<input id="opml-fichero" type="file" accept=".xml,.opml,text/xml" class="oculto">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+<script>
+const REPO = "jaraseg86-debug/feeds-ia", RUTA = "config.yaml";
+const TIPOS = {filtro: "Filtro", noticias: "Noticias (tabla)", eventos: "Eventos (agenda)", portadas: "Portadas"};
+
+/* ── Plantillas de instrucciones para la IA ── */
+const PLANTILLAS = {
+  noticias: {
+    "Educación · secundaria y Málaga": "El lector es profesor de Matemáticas de secundaria (ESO y Bachillerato) en un instituto público de Málaga, dependiente de la Junta de Andalucía.\nLe interesa sobre todo lo que afecta a secundaria y/o a Málaga.",
+    "Sindicatos: plazos y convocatorias": "El lector es docente de secundaria en Andalucía (Málaga). Lo más importante son los PLAZOS: convocatorias, solicitudes, adjudicaciones, oposiciones, bolsas, licencias y permisos. Indica siempre la fecha límite si aparece y a quién afecta.",
+    "Oposiciones y empleo público": "Interesan convocatorias de oposiciones, listas provisionales y definitivas, temarios, baremos, fechas de examen y plazos de reclamación. Ignora la publicidad de academias.",
+    "Noticias locales": "El lector vive en Málaga. Interesan noticias que afecten a la vida diaria: transporte, obras, servicios, sanidad, educación, vivienda y cortes. Ignora sucesos menores y fútbol.",
+    "Tecnología e IA en educación": "Interesan novedades de tecnología e inteligencia artificial aplicables en el aula de secundaria: herramientas, experiencias de otros docentes, normativa sobre uso de IA y dispositivos. Ignora noticias corporativas y lanzamientos de producto sin aplicación educativa.",
+    "Ciencia y divulgación": "Interesan avances científicos y divulgación (matemáticas, física, astronomía, biología). Resume de forma que pueda contarse en clase."
+  },
+  eventos: {
+    "Agenda cultural Málaga": "El lector vive en la provincia de Málaga. Extrae planes culturales y de ocio concretos (conciertos, teatro, exposiciones, cine, festivales, presentaciones de libros, talleres...). Ignora publicidad genérica, sorteos y avisos sin evento.",
+    "Solo planes gratuitos": "Extrae solo eventos gratuitos o de entrada libre en la provincia de Málaga. Si no se indica el precio, inclúyelo pero deja el precio vacío.",
+    "Planes en familia": "Extrae planes adecuados para ir con niños: talleres, teatro infantil, visitas guiadas, museos con actividades familiares. Indica la edad recomendada en la descripción si aparece.",
+    "Música en directo": "Extrae solo conciertos y festivales de música (cualquier estilo). Indica el género en la descripción.",
+    "Cine y teatro": "Extrae estrenos, ciclos de cine, funciones de teatro y danza. Ignora la cartelera comercial genérica salvo estrenos destacados."
+  },
+  filtro: {
+    "Me interesa / no me interesa": "ME INTERESA: ...\nNO ME INTERESA: ...",
+    "Microsiervos": "ME INTERESA: matemáticas, ciencia y divulgación, curiosidades, juegos, acertijos y lógica, historia de la tecnología, cosas útiles para dar clase.\nNO ME INTERESA: noticias de producto o gadgets concretos, ofertas, aviación comercial, criptomonedas, rumores de empresas tecnológicas.",
+    "Matemáticas, ciencia y acertijos": "ME INTERESA solo lo relacionado con matemáticas, ciencia, lógica, acertijos y juegos de ingenio.\nNO ME INTERESA todo lo demás.",
+    "Recursos para clase": "ME INTERESA: recursos, actividades, ideas, materiales y experiencias que pueda usar en una clase de secundaria.\nNO ME INTERESA: opinión general, noticias de actualidad sin aplicación en el aula.",
+    "Solo artículos de fondo": "ME INTERESA: artículos largos, ensayos, entrevistas y análisis de fondo.\nNO ME INTERESA: breves, notas de prensa, anuncios, listas de enlaces y avisos.",
+    "Sin política ni sucesos": "ME INTERESA: todo lo demás.\nNO ME INTERESA: política partidista, sucesos, tribunales y polémicas en redes.",
+    "Resumir todo (sin filtrar)": "Le interesa todo. No descartes nada; solo resume."
+  },
+  portadas: {
+    "General, priorizando Málaga": "El lector vive en Málaga y es profesor de secundaria. Agrupa las noticias por tema y da prioridad a lo más importante del día; marca lo que es de Málaga o Andalucía.",
+    "Educación y empleo público": "Agrupa por tema, pero da máxima importancia a lo que afecte a educación, profesorado, empleo público y Andalucía. El resto, con importancia baja.",
+    "Economía doméstica": "Da prioridad a lo que afecta al bolsillo: precios, vivienda, hipotecas, impuestos, salarios y pensiones. Explica en el resumen cómo afecta en la práctica.",
+    "Sin deportes ni sucesos": "Agrupa por tema y omite deportes, sucesos y prensa rosa. Da prioridad a política, economía, educación, ciencia y cultura."
+  }
+};
+
+let token = "", cfg = null, original = "", sha = "", abiertos = new Set();
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); hijos.flat().forEach(h => e.append(h)); return e; };
+const mostrar = (id, txt, clase) => { const e = $(id); e.textContent = txt || ""; e.classList.toggle("oculto", !txt); if (clase) e.className = clase + (txt ? "" : " oculto"); };
+const slug = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+const lista = v => Array.isArray(v) ? v : (v ? [v] : []);
+
+/* ── GitHub API ── */
+async function api(ruta, opciones = {}) {
+  const r = await fetch(`https://api.github.com/repos/${REPO}${ruta}`, {...opciones,
+    headers: {Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", ...(opciones.headers || {})}});
+  if (!r.ok) { const t = await r.text(); const err = new Error(`${r.status}`); err.detalle = t; throw err; }
+  return r.status === 204 ? null : r.json();
+}
+const b64aTexto = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, "")), c => c.charCodeAt(0)));
+const textoAb64 = t => { const bytes = new TextEncoder().encode(t); let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s); };
+
+async function cargar() {
+  const f = await api(`/contents/${RUTA}?ref=main`);
+  sha = f.sha;
+  cfg = jsyaml.load(b64aTexto(f.content));
+  cfg.grupos = cfg.grupos || [];
+  original = JSON.stringify(cfg);
+  pintar();
+  ejecuciones();
+}
+
+async function ejecuciones() {
+  try {
+    const j = await api("/actions/runs?per_page=3");
+    const icono = r => r.status !== "completed" ? "⏳" : (r.conclusion === "success" ? "✅" : "❌");
+    $("ejecuciones").replaceChildren("Últimas ejecuciones: ", ...j.workflow_runs.map((r, i) => [i ? " · " : "",
+      el("a", {href: r.html_url, target: "_blank", textContent: `${icono(r)} ${r.name} ${new Date(r.created_at).toLocaleString("es-ES", {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}`, style: "color:inherit"})]).flat());
+  } catch (e) { $("ejecuciones").textContent = ""; }
+}
+
+/* ── YAML de salida (ordenado y con comentarios) ── */
+function q(s) { return JSON.stringify(String(s)); }
+function escalar(v) { return typeof v === "string" ? q(v) : (v === null || v === undefined ? '""' : String(v)); }
+function bloque(v, sangria) {
+  const pad = " ".repeat(sangria);
+  if (Array.isArray(v)) {
+    if (!v.length) return " []\n";
+    if (v.every(x => typeof x !== "object" || x === null)) return " [" + v.map(escalar).join(", ") + "]\n";
+    return "\n" + v.map(x => pad + "- " + obj(x, sangria + 2).replace(/^\s+/, "")).join("");
+  }
+  if (v && typeof v === "object") return "\n" + obj(v, sangria + 2);
+  if (typeof v === "string" && v.includes("\n")) return " |-\n" + v.replace(/\s+$/, "").split("\n").map(l => (l ? pad + "  " + l : "")).join("\n") + "\n";
+  return " " + escalar(v) + "\n";
+}
+function obj(o, sangria) {
+  const pad = " ".repeat(sangria);
+  return Object.entries(o).filter(([, v]) => v !== undefined && v !== "" && !(Array.isArray(v) && !v.length && sangria > 0))
+    .map(([k, v]) => pad + k + ":" + bloque(v, sangria)).join("");
+}
+function aYaml(c) {
+  const cab = `# ─────────────────────────────────────────────────────────────
+#  feeds-ia · configuración
+#  Lo más cómodo es editarla desde el Panel (panel.html).
+#  Tipos de grupo: noticias (tabla) · eventos (agenda) · filtro (feed filtrado) · portadas
+#  Opciones de grupo o de feed: excluir_palabras, incluir_palabras, palabras_en_texto
+# ─────────────────────────────────────────────────────────────
+
+`;
+  const {grupos, kindle, ...resto} = c;
+  let y = cab + obj(resto, 0) + "\ngrupos:\n";
+  for (const g of grupos) y += `\n  # ── ${g.titulo} ──\n  - ` + obj(g, 4).replace(/^\s+/, "");
+  if (kindle) y += "\n# ── KINDLE · EPUB semanal (domingos) ──\nkindle:" + bloque(kindle, 0);
+  return y;
+}
+
+/* ── Validación ── */
+function validar() {
+  const errores = [], ids = new Set();
+  cfg.grupos.forEach(g => {
+    if (!g.titulo) errores.push(`Hay un grupo sin título.`);
+    if (!/^[a-z0-9-]+$/.test(g.id || "")) errores.push(`El grupo «${g.titulo}» tiene un identificador no válido.`);
+    if (ids.has(g.id)) errores.push(`Hay dos grupos con el identificador «${g.id}».`); ids.add(g.id);
+    const fuentes = g.tipo === "portadas" ? lista(g.periodicos) : lista(g.feeds);
+    if (!fuentes.length) errores.push(`«${g.titulo}» no tiene ningún ${g.tipo === "portadas" ? "periódico" : "feed"}.`);
+    fuentes.forEach(f => {
+      if (!f.nombre) errores.push(`En «${g.titulo}» hay un elemento sin nombre.`);
+      if (!/^https?:\/\/\S+$/.test(f.url || "") && !(g.tipo === "portadas" && /^https?:\/\//.test(f.rss || "")))
+        errores.push(`En «${g.titulo}», «${f.nombre || "?"}» no tiene una dirección válida.`);
+    });
+  });
+  lista(cfg.kindle && cfg.kindle.feeds).forEach(f => { if (!/^https?:\/\/\S+$/.test(f.url || "")) errores.push(`Kindle: «${f.nombre || "?"}» no tiene una dirección válida.`); });
+  return errores;
+}
+
+/* ── Pintado ── */
+function marcarCambios() {
+  const hay = JSON.stringify(cfg) !== original;
+  $("cambios").textContent = hay ? "Hay cambios sin guardar" : "Sin cambios";
+  $("barra").classList.toggle("oculto", false);
+}
+
+function editorFuentes(arr, titulo, conRss, alCambiar, conPalabras = true) {
+  const cont = el("div");
+  const repintar = () => {
+    cont.replaceChildren(...arr.map((f, i) => {
+      const nombre = el("input", {value: f.nombre || "", placeholder: "Nombre", oninput: e => { f.nombre = e.target.value; alCambiar(); }});
+      const url = el("input", {value: f.url || "", placeholder: "https://…", inputMode: "url", oninput: e => { f.url = e.target.value.trim(); alCambiar(); }});
+      const extra = conRss ? el("input", {value: f.rss || "", placeholder: "RSS de portada (opcional, si la web no deja leerse)", inputMode: "url",
+        oninput: e => { f.rss = e.target.value.trim() || undefined; alCambiar(); }, style: "grid-column:1/-1"}) : "";
+      const excl = el("input", {value: lista(f.excluir_palabras).join(", "), placeholder: "Excluir si el título contiene… (separado por comas, opcional)",
+        oninput: e => { const v = e.target.value.split(",").map(s => s.trim()).filter(Boolean); f.excluir_palabras = v.length ? v : undefined; alCambiar(); }, style: "grid-column:1/-1"});
+      return el("div", {className: "feed"},
+        el("div", {className: "inputs"}, nombre, url, extra, conRss || !conPalabras ? "" : excl),
+        el("div", {className: "botones"},
+          el("button", {className: "mini", textContent: "↑", ariaLabel: "Subir", onclick: () => { if (i) { [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; repintar(); alCambiar(); } }}),
+          el("button", {className: "mini", textContent: "✕", ariaLabel: "Quitar", onclick: () => { arr.splice(i, 1); repintar(); alCambiar(); }})));
+    }), arr.length ? "" : el("p", {className: "m", textContent: `Sin ${titulo}.`}),
+    el("div", {className: "fila", style: "margin-top:8px"},
+      el("button", {className: "mini", textContent: `+ Añadir ${titulo === "periódicos" ? "periódico" : "feed"}`, onclick: () => { arr.push({nombre: "", url: ""}); repintar(); alCambiar(); }}),
+      conRss ? "" : el("button", {className: "mini", textContent: "Importar de Inoreader (OPML)", onclick: () => importarOpml(arr, () => { repintar(); alCambiar(); })})));
+  };
+  repintar();
+  return cont;
+}
+
+function campo(etiqueta, control, ayuda) {
+  return el("div", {}, el("label", {className: "campo", textContent: etiqueta}), control, ayuda ? el("div", {className: "m", textContent: ayuda}) : "");
+}
+
+function editorGrupo(g, i) {
+  const cambio = () => marcarCambios();
+  const claveTexto = g.tipo === "filtro" ? "criterio" : "contexto";
+  const texto = el("textarea", {value: (g[claveTexto] || "").trim(), oninput: e => { g[claveTexto] = e.target.value; cambio(); }});
+  const plantillas = el("select", {onchange: e => { if (!e.target.value) return; texto.value = PLANTILLAS[g.tipo][e.target.value]; g[claveTexto] = texto.value; e.target.value = ""; cambio(); }},
+    el("option", {value: "", textContent: "Usar una plantilla…"}), ...Object.keys(PLANTILLAS[g.tipo] || {}).map(k => el("option", {value: k, textContent: k})));
+  const num = (clave, def) => el("input", {type: "number", min: 0, value: g[clave] ?? def, oninput: e => { g[clave] = +e.target.value; cambio(); }});
+  const palabras = clave => el("input", {value: lista(g[clave]).join(", "), placeholder: "palabra, otra palabra",
+    oninput: e => { const v = e.target.value.split(",").map(s => s.trim()).filter(Boolean); g[clave] = v.length ? v : undefined; cambio(); }});
+  const url = `${(cfg.url_base || "").replace(/\/$/, "")}/${g.id}.xml`;
+
+  const partes = [
+    campo("Título", el("input", {value: g.titulo || "", oninput: e => { g.titulo = e.target.value; cambio(); }})),
+    campo(g.tipo === "filtro" ? "Criterio: qué te interesa y qué no" : "Instrucciones para la IA", el("div", {}, plantillas, el("div", {style: "height:6px"}), texto),
+      g.tipo === "filtro" ? "La IA decide artículo a artículo si pasa el filtro." : "Contexto que la IA tiene en cuenta al resumir y clasificar."),
+  ];
+  if (g.tipo === "portadas") {
+    g.periodicos = g.periodicos || [];
+    partes.push(campo("Hora mínima (se genera una vez al día a partir de esta hora)", num("hora", 7)),
+      campo("Titulares por periódico", num("titulares_por_periodico", 20)),
+      el("label", {className: "campo", textContent: "Periódicos"}), editorFuentes(g.periodicos, "periódicos", true, cambio));
+  } else {
+    g.feeds = g.feeds || [];
+    partes.push(campo(g.tipo === "eventos" ? "Leer boletines de los últimos (días)" : "Mantener artículos de los últimos (días)", num("dias_ventana", g.tipo === "filtro" ? 14 : 30)));
+    if (g.tipo === "filtro") partes.push(el("label", {className: "fila", style: "margin-top:10px"},
+      el("input", {type: "checkbox", checked: g.resumir !== false, onchange: e => { g.resumir = e.target.checked; cambio(); }}),
+      el("span", {textContent: "Solo resumen + enlace (recomendado: lo público no debe llevar el texto completo)"})));
+    partes.push(el("label", {className: "campo", textContent: "Feeds"}), editorFuentes(g.feeds, "feeds", false, cambio),
+      el("details", {}, el("summary", {textContent: "Filtro por palabras (sin gastar IA)"}),
+        campo("Descartar si el título contiene", palabras("excluir_palabras")),
+        campo("Dejar pasar solo si el título contiene alguna", palabras("incluir_palabras")),
+        el("label", {className: "fila", style: "margin-top:8px"}, el("input", {type: "checkbox", checked: !!g.palabras_en_texto, onchange: e => { g.palabras_en_texto = e.target.checked || undefined; cambio(); }}),
+          el("span", {textContent: "Buscar las palabras también en el texto"}))));
+  }
+  partes.push(el("p", {className: "m", style: "margin-top:12px"}, "Feed para Inoreader: ", el("code", {textContent: url})),
+    el("div", {className: "fila", style: "justify-content:space-between;margin-top:6px"},
+      el("span", {className: "fila"},
+        el("button", {className: "mini", textContent: "↑ Subir grupo", onclick: () => { if (i) { [cfg.grupos[i - 1], cfg.grupos[i]] = [cfg.grupos[i], cfg.grupos[i - 1]]; pintar(); marcarCambios(); } }})),
+      el("button", {className: "mini peligro", textContent: "Eliminar grupo", onclick: () => {
+        if (confirm(`¿Eliminar el grupo «${g.titulo}»? Su feed dejará de actualizarse.`)) { cfg.grupos.splice(i, 1); pintar(); marcarCambios(); } }})));
+  return el("div", {style: "margin-top:8px"}, ...partes);
+}
+
+function pintar() {
+  $("estado-repo").textContent = `Conectado a ${REPO}`;
+  $("grupos").replaceChildren(...cfg.grupos.map((g, i) => {
+    const abierto = abiertos.has(g.id);
+    const n = g.tipo === "portadas" ? lista(g.periodicos).length : lista(g.feeds).length;
+    const caja = el("div", {className: "caja"},
+      el("div", {className: "grupo-cab", onclick: () => { abierto ? abiertos.delete(g.id) : abiertos.add(g.id); pintar(); }},
+        el("span", {className: "crece"}, el("div", {className: "t", textContent: g.titulo || "(sin título)"}),
+          el("div", {className: "m", textContent: `${n} ${g.tipo === "portadas" ? "periódicos" : "feeds"} · id: ${g.id}`})),
+        el("span", {className: "etq", textContent: TIPOS[g.tipo] || g.tipo}), el("span", {textContent: abierto ? "▾" : "▸"})));
+    if (abierto) caja.append(editorGrupo(g, i));
+    return caja;
+  }));
+  // Kindle
+  cfg.kindle = cfg.kindle || {titulo: "Lecturas", dias: 7, imagenes: "gris", feeds: []};
+  const k = cfg.kindle;
+  const img = el("select", {onchange: e => { k.imagenes = e.target.value; marcarCambios(); }},
+    ...["gris", "color", "no"].map(v => el("option", {value: v, textContent: {gris: "En gris", color: "En color", no: "Sin imágenes"}[v], selected: k.imagenes === v})));
+  $("kindle").replaceChildren(el("div", {className: "caja"},
+    campo("Título del EPUB", el("input", {value: k.titulo || "", oninput: e => { k.titulo = e.target.value; marcarCambios(); }})),
+    campo("Días que abarca", el("input", {type: "number", min: 1, value: k.dias || 7, oninput: e => { k.dias = +e.target.value; marcarCambios(); }})),
+    campo("Imágenes", img),
+    el("label", {className: "campo", textContent: "Feeds (texto completo, sin IA; llega cada domingo)"}),
+    editorFuentes(k.feeds = k.feeds || [], "feeds", false, marcarCambios, false)));
+  $("max-art").value = cfg.max_articulos_por_ejecucion ?? 25;
+  $("pausa").value = cfg.pausa_entre_llamadas ?? 5;
+  marcarCambios();
+}
+
+/* ── OPML ── */
+let destinoOpml = null, alImportar = null;
+function importarOpml(arr, cb) { destinoOpml = arr; alImportar = cb; $("opml-fichero").value = ""; $("opml-fichero").click(); }
+$("opml-fichero").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const doc = new DOMParser().parseFromString(await f.text(), "text/xml");
+  const feeds = [...doc.querySelectorAll("outline[xmlUrl]")].map(o => ({nombre: o.getAttribute("title") || o.getAttribute("text") || "",
+    url: o.getAttribute("xmlUrl"), carpeta: o.parentElement && o.parentElement.getAttribute("title") || ""}));
+  if (!feeds.length) return alert("Ese archivo no contiene feeds.");
+  const ya = new Set(destinoOpml.map(x => x.url));
+  const capa = el("div", {className: "caja opml", style: "position:sticky;bottom:70px;border:2px solid var(--acento)"},
+    el("b", {textContent: "Elige los feeds que quieres añadir"}),
+    el("ul", {}, ...feeds.map((x, i) => el("li", {}, el("label", {className: "fila"},
+      el("input", {type: "checkbox", value: i, disabled: ya.has(x.url)}),
+      el("span", {className: "crece"}, x.nombre, el("span", {className: "m", textContent: ` · ${x.carpeta}${ya.has(x.url) ? " (ya está)" : ""}`})))))),
+    el("div", {className: "fila"},
+      el("button", {className: "principal", textContent: "Añadir", onclick: () => {
+        capa.querySelectorAll("input:checked").forEach(c => { const x = feeds[+c.value]; destinoOpml.push({nombre: x.nombre, url: x.url}); });
+        capa.remove(); alImportar(); }}),
+      el("button", {textContent: "Cancelar", onclick: () => capa.remove()})));
+  document.querySelector("main").append(capa);
+  capa.scrollIntoView({behavior: "smooth"});
+};
+$("opml-exportar").onclick = () => {
+  const base = (cfg.url_base || "").replace(/\/$/, "");
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="1.0"><head><title>feeds-ia</title></head><body><outline text="feeds-ia" title="feeds-ia">\n` +
+    cfg.grupos.map(g => `<outline type="rss" text="${esc(g.titulo)}" title="${esc(g.titulo)}" xmlUrl="${esc(base + "/" + g.id + ".xml")}" htmlUrl="${esc(base + "/" + g.id + ".html")}"/>`).join("\n") +
+    `\n</outline></body></opml>\n`;
+  const a = el("a", {href: URL.createObjectURL(new Blob([xml], {type: "text/xml"})), download: "feeds-ia.opml"}); a.click();
+};
+
+/* ── Acciones ── */
+$("crear-grupo").onclick = () => {
+  const titulo = $("nuevo-titulo").value.trim(), tipo = $("nuevo-tipo").value;
+  if (!titulo) return mostrar("err-nuevo", "Escribe un título para el grupo.");
+  let id = slug(titulo) || "grupo", n = 2; const base = id;
+  while (cfg.grupos.some(g => g.id === id)) id = `${base}-${n++}`;
+  const primera = Object.values(PLANTILLAS[tipo])[0];
+  const g = {id, titulo, tipo};
+  if (tipo === "filtro") Object.assign(g, {dias_ventana: 14, resumir: true, criterio: primera, feeds: []});
+  else if (tipo === "portadas") Object.assign(g, {hora: 7, titulares_por_periodico: 20, contexto: primera, periodicos: []});
+  else Object.assign(g, {dias_ventana: tipo === "eventos" ? 21 : 30, contexto: primera, feeds: []});
+  cfg.grupos.push(g); abiertos.add(id); $("nuevo-titulo").value = ""; mostrar("err-nuevo", "");
+  pintar(); marcarCambios();
+};
+$("max-art").oninput = e => { cfg.max_articulos_por_ejecucion = +e.target.value; marcarCambios(); };
+$("pausa").oninput = e => { cfg.pausa_entre_llamadas = +e.target.value; marcarCambios(); };
+$("descartar").onclick = () => { if (confirm("¿Descartar los cambios sin guardar?")) { cfg = JSON.parse(original); pintar(); } };
+$("guardar").onclick = async () => {
+  if (JSON.stringify(cfg) === original) return;
+  const errores = validar();
+  if (errores.length) { alert("Revisa esto antes de guardar:\n\n• " + errores.join("\n• ")); return; }
+  $("guardar").disabled = true; $("cambios").textContent = "Guardando…";
+  try {
+    const r = await api(`/contents/${RUTA}`, {method: "PUT", body: JSON.stringify({message: "Panel: cambios en la configuración", content: textoAb64(aYaml(cfg)), sha, branch: "main"})});
+    sha = r.content.sha; original = JSON.stringify(cfg);
+    $("cambios").textContent = "Guardado. Los feeds se regeneran en unos minutos.";
+    setTimeout(ejecuciones, 6000);
+  } catch (e) {
+    $("cambios").textContent = e.message === "409" ? "Alguien cambió la configuración: recarga la página." :
+      (e.message === "403" || e.message === "404" ? "El token no tiene permiso de escritura (Contents: Read and write)." : `Error al guardar (${e.message}).`);
+  } finally { $("guardar").disabled = false; }
+};
+$("conectar").onclick = async () => {
+  token = $("token").value.trim();
+  if (!token) return mostrar("err-conexion", "Pega el token primero.");
+  mostrar("err-conexion", "");
+  try {
+    await cargar();
+    try { localStorage.setItem("feedsia-token", token); } catch (e) {}
+    $("conexion").classList.add("oculto"); $("app").classList.remove("oculto");
+  } catch (e) {
+    mostrar("err-conexion", e.message === "401" ? "El token no es válido o ha caducado." :
+      (e.message === "404" ? "El token no da acceso al repositorio feeds-ia." : `No se pudo conectar (${e.message}).`));
+  }
+};
+$("desconectar").onclick = () => { try { localStorage.removeItem("feedsia-token"); } catch (e) {} location.reload(); };
+window.addEventListener("beforeunload", e => { if (cfg && JSON.stringify(cfg) !== original) { e.preventDefault(); e.returnValue = ""; } });
+try { const t = localStorage.getItem("feedsia-token"); if (t) { $("token").value = t; $("conectar").click(); } } catch (e) {}
+</script>
+</body>
+</html>

@@ -1,5 +1,45 @@
 {
  "repo": "jaraseg86-debug/feeds-ia",
- "articulos": [],
+ "articulos": [
+  {
+   "id": "20261207-dios-era-de-carbono-bc7f",
+   "url": "https://www.jotdown.es/2026/11/dios-era-de-carbono/",
+   "titulo": "Dios era de carbono",
+   "autor": "Ángel L Fernández Recuero; Jot Down",
+   "sitio": "Jot Down Cultural Magazine",
+   "fecha": "2026-11-27",
+   "descripcion": "En una universidad de Inglaterra hay un Dios que sabe perfectamente que algún día tendrá que destruir el mundo entero, y que lo hará de forma bucólica, sin",
+   "palabras": 2100,
+   "imagenes": 1,
+   "paginas_aprox": 7,
+   "guardado": "2026-12-07T20:47:15+00:00"
+  },
+  {
+   "id": "20261207-inencontrables-la-escritura-en-el-margen-5d8a",
+   "url": "https://www.jotdown.es/2026/12/pierre-menard-cien-anos-de-soledad/",
+   "titulo": "Inencontrables, la escritura en el margen: Pierre Menard, autor de Cien años de soledad",
+   "autor": "Miguel Albero; Ricardo Jonás G",
+   "sitio": "Jot Down Cultural Magazine",
+   "fecha": "2026-12-04",
+   "descripcion": "Cien años de soledad, Patricio López Restrepo, Editorial Luna Nueva, Medellín, 1995 Cuando está por terminar el muy convulso siglo XX, un proyecto descom",
+   "palabras": 2028,
+   "imagenes": 1,
+   "paginas_aprox": 6,
+   "guardado": "2026-12-07T20:47:14+00:00"
+  },
+  {
+   "id": "20261207-el-problema-no-es-pangram-sino-los-vagos-5d33",
+   "url": "https://www.jotdown.es/2026/11/el-problema-no-es-pangram-sino-los-vagos/",
+   "titulo": "El problema no es Pangram, sino los vagos",
+   "autor": "Ángel L Fernández Recuero; Jot Down",
+   "sitio": "Jot Down Cultural Magazine",
+   "fecha": "2026-11-08",
+   "descripcion": "1 El duelo intelectual que mantenemos el científico y escritor Juan José Gómez Cadenas y un servidor sobre inteligencia artificial y creación, que ha deriv",
+   "palabras": 2735,
+   "imagenes": 1,
+   "paginas_aprox": 9,
+   "guardado": "2026-12-07T20:47:13+00:00"
+  }
+ ],
  "libritos": []
 }

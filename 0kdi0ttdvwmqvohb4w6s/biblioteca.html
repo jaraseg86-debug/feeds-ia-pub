@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Biblioteca · feeds-ia</title>
+<style>
+:root{--fondo:#fbf8f2;--papel:#fff;--texto:#1f1d1a;--suave:#77716a;--borde:#e6e0d6;--acento:#a0522d;--acento-claro:#f4e7df}
+@media (prefers-color-scheme:dark){:root{--fondo:#17150f;--papel:#211e18;--texto:#ece6dc;--suave:#a49c90;--borde:#38332b;--acento:#e0956a;--acento-claro:#3a2a20}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--texto);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:auto;padding:18px 14px 90px}
+h1{font:400 1.7rem Georgia,"Times New Roman",serif;margin:.2em 0 .1em}
+h2{font:400 1.15rem Georgia,serif;margin:1.6em 0 .6em;color:var(--acento)}
+.sub{color:var(--suave);margin:0 0 1em;font-size:.9rem}
+.caja{background:var(--papel);border:1px solid var(--borde);border-radius:12px;padding:14px}
+input[type=text],input[type=search],textarea{width:100%;font:inherit;color:inherit;background:var(--fondo);border:1px solid var(--borde);border-radius:8px;padding:9px 10px}
+textarea{min-height:64px;resize:vertical}
+button,.boton{font:inherit;border:1px solid var(--borde);background:var(--papel);color:var(--texto);border-radius:8px;padding:8px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button.principal{background:var(--acento);border-color:var(--acento);color:#fff}
+button.mini{padding:3px 9px;font-size:.85rem}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.lista{list-style:none;padding:0;margin:0}
+.lista li{display:flex;gap:10px;align-items:flex-start;padding:10px 4px;border-bottom:1px solid var(--borde)}
+.lista li:last-child{border-bottom:none}
+.lista input[type=checkbox]{width:20px;height:20px;margin-top:2px;accent-color:var(--acento);flex:none}
+.t{font-family:Georgia,serif;font-size:1.02rem}
+.m{color:var(--suave);font-size:.82rem}
+.m a{color:var(--suave)}
+.elegidos li{align-items:center}
+.num{font:400 1rem Georgia,serif;color:var(--acento);width:1.4em;flex:none}
+.crece{flex:1;min-width:0}
+.aviso{background:var(--acento-claro);border-radius:8px;padding:8px 10px;font-size:.88rem;margin-top:8px}
+.vacio{color:var(--suave);font-style:italic;padding:8px 4px}
+label.opcion{display:flex;gap:8px;align-items:flex-start;padding:6px 0;cursor:pointer}
+label.opcion input{accent-color:var(--acento);margin-top:3px}
+.barra{position:fixed;left:0;right:0;bottom:0;background:var(--papel);border-top:1px solid var(--borde);padding:10px 14px}
+.barra .fila{max-width:860px;margin:auto;justify-content:space-between}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:560px){.grid2{grid-template-columns:1fr}}
+.libritos li{display:block}
+</style>
+</head>
+<body>
+<main>
+  <h1>Biblioteca</h1>
+  <p class="sub">Guarda páginas sueltas y júntalas en libritos A5 para imprimir. <a href="index.html" style="color:var(--suave)">Volver a los feeds</a></p>
+
+  <h2>Guardar páginas</h2>
+  <div class="caja">
+    <textarea id="urls" placeholder="Pega una o varias direcciones (una por línea)"></textarea>
+    <div class="fila" style="margin-top:8px;justify-content:space-between">
+      <span class="m">Se abrirá GitHub con el mensaje preparado: solo tienes que pulsar «Create».</span>
+      <button id="guardar" class="principal">Guardar</button>
+    </div>
+    <div id="err-urls" class="aviso" style="display:none"></div>
+  </div>
+
+  <h2>Tu librito</h2>
+  <div class="caja">
+    <ol id="elegidos" class="lista elegidos"></ol>
+    <div id="resumen" class="m" style="margin:8px 0 12px"></div>
+    <div class="grid2">
+      <div><label class="m" for="titulo">Título de la portada</label><input type="text" id="titulo" placeholder="Cosas que leí en diciembre"></div>
+      <div><label class="m" for="subtitulo">Subtítulo (opcional)</label><input type="text" id="subtitulo" placeholder="Matemáticas, gatos y otras curiosidades"></div>
+    </div>
+    <div style="margin-top:10px">
+      <label class="opcion"><input type="radio" name="enc" value="grapado" checked><span><b>Grapado</b><br><span class="m">Todas las hojas dobladas juntas y grapadas por el pliegue. Ideal hasta ~48 páginas.</span></span></label>
+      <label class="opcion"><input type="radio" name="enc" value="cosido"><span><b>Cosido</b><br><span class="m">Cuadernillos de 4 hojas (16 páginas) para coser a mano. Para libritos más gordos.</span></span></label>
+    </div>
+    <label class="opcion" style="border-top:1px solid var(--borde);margin-top:6px;padding-top:10px"><input type="checkbox" id="kindle"><span><b>Enviar también al Kindle</b><br><span class="m">Además de los PDF, recibirás el EPUB en el Kindle.</span></span></label>
+    <div id="aviso-grosor" class="aviso" style="display:none"></div>
+    <div id="err-librito" class="aviso" style="display:none"></div>
+  </div>
+
+  <h2>Artículos guardados</h2>
+  <input type="search" id="buscar" placeholder="Buscar por título o web">
+  <ul id="articulos" class="lista caja" style="margin-top:8px"></ul>
+
+  <h2>Libritos hechos</h2>
+  <ul id="libritos" class="lista caja libritos"></ul>
+</main>
+
+<div class="barra"><div class="fila">
+  <span id="contador" class="m">Ningún artículo elegido</span>
+  <button id="crear" class="principal">Crear librito</button>
+</div></div>
+
+<script>
+const REPO_DEF = "jaraseg86-debug/feeds-ia";
+let datos = {repo: REPO_DEF, articulos: [], libritos: []};
+let elegidos = [];
+const $ = id => document.getElementById(id);
+const guardarLocal = () => { try { localStorage.setItem("librito", JSON.stringify({elegidos, t: $("titulo").value, s: $("subtitulo").value})); } catch (e) {} };
+const cargarLocal = () => { try { const x = JSON.parse(localStorage.getItem("librito") || "{}"); elegidos = x.elegidos || []; $("titulo").value = x.t || ""; $("subtitulo").value = x.s || ""; } catch (e) {} };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const porId = id => datos.articulos.find(a => a.id === id);
+const fecha = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("es-ES", {day: "numeric", month: "short"}); };
+const nuevoIssue = (titulo, cuerpo) => window.open(`https://github.com/${datos.repo || REPO_DEF}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(cuerpo)}`, "_blank");
+const mostrar = (id, txt) => { const el = $(id); el.textContent = txt; el.style.display = txt ? "block" : "none"; };
+
+function pintarArticulos() {
+  const q = $("buscar").value.toLowerCase().trim();
+  const lista = datos.articulos.filter(a => !q || (a.titulo + " " + a.sitio + " " + (a.autor || "")).toLowerCase().includes(q));
+  $("articulos").innerHTML = lista.length ? lista.map(a => `
+    <li><input type="checkbox" data-id="${esc(a.id)}" ${elegidos.includes(a.id) ? "checked" : ""} aria-label="Elegir">
+      <div class="crece"><div class="t">${esc(a.titulo)}</div>
+      <div class="m">${esc(a.sitio)} · ~${a.paginas_aprox} pág. · guardado ${fecha(a.guardado)} · <a href="${esc(a.url)}" target="_blank" rel="noopener">original</a></div></div></li>`).join("")
+    : `<li class="vacio">${datos.articulos.length ? "Nada coincide con la búsqueda." : "Todavía no has guardado ninguna página."}</li>`;
+  $("articulos").querySelectorAll("input[type=checkbox]").forEach(c => c.onchange = () => {
+    const id = c.dataset.id;
+    elegidos = c.checked ? [...elegidos, id] : elegidos.filter(x => x !== id);
+    pintarElegidos(); guardarLocal();
+  });
+}
+
+function pintarElegidos() {
+  elegidos = elegidos.filter(porId);
+  $("elegidos").innerHTML = elegidos.length ? elegidos.map((id, i) => { const a = porId(id); return `
+    <li><span class="num">${i + 1}</span><div class="crece"><div class="t">${esc(a.titulo)}</div><div class="m">${esc(a.sitio)} · ~${a.paginas_aprox} pág.</div></div>
+      <button class="mini" data-m="${i}" data-d="-1" aria-label="Subir">↑</button><button class="mini" data-m="${i}" data-d="1" aria-label="Bajar">↓</button>
+      <button class="mini" data-q="${i}" aria-label="Quitar">✕</button></li>`; }).join("")
+    : `<li class="vacio">Marca artículos en la lista de abajo.</li>`;
+  $("elegidos").querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+    const i = +b.dataset.m, j = i + +b.dataset.d; if (j < 0 || j >= elegidos.length) return;
+    [elegidos[i], elegidos[j]] = [elegidos[j], elegidos[i]]; pintarElegidos(); guardarLocal();
+  });
+  $("elegidos").querySelectorAll("[data-q]").forEach(b => b.onclick = () => {
+    elegidos.splice(+b.dataset.q, 1); pintarElegidos(); pintarArticulos(); guardarLocal();
+  });
+  const pags = 2 + elegidos.reduce((s, id) => s + (porId(id).paginas_aprox || 1), 0);
+  const hojas = Math.ceil(pags / 4);
+  $("resumen").textContent = elegidos.length ? `Unas ${pags} páginas A5 (portada e índice incluidos) → unas ${hojas} hojas A4. Es una estimación.` : "";
+  $("contador").textContent = elegidos.length ? `${elegidos.length} artículo${elegidos.length > 1 ? "s" : ""} · ~${pags} páginas` : "Ningún artículo elegido";
+  const enc = document.querySelector("input[name=enc]:checked").value;
+  mostrar("aviso-grosor", enc === "grapado" && pags > 48 ? "Con tantas páginas el grapado queda gordo y cuesta doblarlo: plantéate «Cosido»." : "");
+}
+
+function pintarLibritos() {
+  const l = datos.libritos || [];
+  $("libritos").innerHTML = l.length ? l.map(b => `
+    <li><div class="t">${b.numero}. ${esc(b.titulo)}</div>
+    <div class="m">${b.paginas_a5} páginas · ${b.hojas_a4} hojas A4 · ${esc(b.encuadernacion)} · ${fecha(b.fecha)}</div>
+    <div class="fila" style="margin-top:6px"><a class="boton" href="${esc(b.pdf_lectura)}">Leer (A5)</a><a class="boton" href="${esc(b.pdf_imprimir)}">Imprimir (A4)</a>${b.epub ? `<a class="boton" href="${esc(b.epub)}">EPUB</a>` : ""}</div></li>`).join("")
+    : `<li class="vacio">Aún no has creado ningún librito.</li>`;
+}
+
+$("buscar").oninput = pintarArticulos;
+$("titulo").oninput = $("subtitulo").oninput = guardarLocal;
+document.querySelectorAll("input[name=enc]").forEach(r => r.onchange = pintarElegidos);
+
+$("guardar").onclick = () => {
+  const urls = ($("urls").value.match(/https?:\/\/\S+/g) || []);
+  if (!urls.length) return mostrar("err-urls", "Pega al menos una dirección que empiece por http.");
+  mostrar("err-urls", "");
+  let host = ""; try { host = new URL(urls[0]).hostname.replace("www.", ""); } catch (e) {}
+  nuevoIssue(`Guardar: ${host}${urls.length > 1 ? ` y ${urls.length - 1} más` : ""}`, urls.join("\n"));
+  $("urls").value = "";
+};
+
+$("crear").onclick = () => {
+  if (!elegidos.length) { mostrar("err-librito", "Elige al menos un artículo."); $("err-librito").scrollIntoView({behavior: "smooth", block: "center"}); return; }
+  mostrar("err-librito", "");
+  const titulo = $("titulo").value.trim() || "Lecturas";
+  const enc = document.querySelector("input[name=enc]:checked").value;
+  const cuerpo = `accion: librito\ntitulo: ${titulo}\nsubtitulo: ${$("subtitulo").value.trim()}\nencuadernacion: ${enc}\nkindle: ${$("kindle").checked ? "si" : "no"}\narticulos:\n` + elegidos.map(id => `- ${id}`).join("\n");
+  nuevoIssue(`Librito: ${titulo}`, cuerpo);
+};
+
+cargarLocal();
+fetch("biblioteca.json?v=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) datos = j; })
+  .catch(() => {}).finally(() => { pintarArticulos(); pintarElegidos(); pintarLibritos(); });
+</script>
+</body>
+</html>

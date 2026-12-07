@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#a0522d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icono-192.png">
 <title>Biblioteca · feeds-ia</title>
 <style>
 :root{--fondo:#fbf8f2;--papel:#fff;--texto:#1f1d1a;--suave:#77716a;--borde:#e6e0d6;--acento:#a0522d;--acento-claro:#f4e7df}
@@ -40,6 +43,10 @@ label.opcion input{accent-color:var(--acento);margin-top:3px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media (max-width:560px){.grid2{grid-template-columns:1fr}}
 .libritos li{display:block}
+.ok{background:#e3f1ed;color:#1d6f5f;border-radius:8px;padding:8px 10px;font-size:.88rem;margin-top:8px}
+@media (prefers-color-scheme:dark){.ok{background:#1d3530;color:#5cc4ad}}
+.etq{font-size:.72rem;padding:1px 7px;border-radius:20px;background:var(--acento-claro);color:var(--acento);white-space:nowrap}
+#recibido{border:2px solid var(--acento)}
 </style>
 </head>
 <body>
@@ -48,16 +55,29 @@ label.opcion input{accent-color:var(--acento);margin-top:3px}
   <p class="sub">Guarda páginas sueltas y júntalas en libritos A5 para imprimir. <a href="index.html" style="color:var(--suave)">Volver a los feeds</a></p>
 
   <h2>Guardar páginas</h2>
-  <div class="caja">
+  <div class="caja" id="caja-guardar">
+    <div id="recibido-titulo" class="t" style="display:none;margin-bottom:6px"></div>
     <textarea id="urls" placeholder="Pega una o varias direcciones (una por línea)"></textarea>
+    <label class="opcion"><input type="checkbox" id="guardar-escuchar"><span>🎧 Añadir también a la <b>cola de escucha</b></span></label>
     <div class="fila" style="margin-top:8px;justify-content:space-between">
-      <span class="m">Se abrirá GitHub con el mensaje preparado: solo tienes que pulsar «Create».</span>
+      <span class="m" id="ayuda-guardar">Se abrirá GitHub con el mensaje preparado: solo tienes que pulsar «Create».</span>
       <button id="guardar" class="principal">Guardar</button>
     </div>
     <div id="err-urls" class="aviso" style="display:none"></div>
+    <div id="ok-urls" class="ok" style="display:none"></div>
   </div>
 
-  <h2>Tu librito</h2>
+  <h2>🎧 Cola de escucha</h2>
+  <div class="caja">
+    <ul id="cola" class="lista"></ul>
+    <div class="fila" style="margin-top:8px;justify-content:space-between">
+      <span class="m">Los domingos se envía sola a tu correo. Ábrela con ElevenReader, @Voice Aloud Reader o Moon+ Reader.</span>
+      <button id="enviar-cola">Enviar ahora</button>
+    </div>
+    <div id="ok-cola" class="ok" style="display:none"></div>
+  </div>
+
+  <h2>Tu selección</h2>
   <div class="caja">
     <ol id="elegidos" class="lista elegidos"></ol>
     <div id="resumen" class="m" style="margin:8px 0 12px"></div>
@@ -72,6 +92,7 @@ label.opcion input{accent-color:var(--acento);margin-top:3px}
     <label class="opcion" style="border-top:1px solid var(--borde);margin-top:6px;padding-top:10px"><input type="checkbox" id="kindle"><span><b>Enviar también al Kindle</b><br><span class="m">Además de los PDF, recibirás el EPUB en el Kindle.</span></span></label>
     <div id="aviso-grosor" class="aviso" style="display:none"></div>
     <div id="err-librito" class="aviso" style="display:none"></div>
+    <div id="ok-librito" class="ok" style="display:none"></div>
   </div>
 
   <h2>Artículos guardados</h2>
@@ -84,7 +105,7 @@ label.opcion input{accent-color:var(--acento);margin-top:3px}
 
 <div class="barra"><div class="fila">
   <span id="contador" class="m">Ningún artículo elegido</span>
-  <button id="crear" class="principal">Crear librito</button>
+  <span class="fila"><button id="escuchar-sel" aria-label="Enviar la selección para escuchar">🎧 Escuchar</button><button id="crear" class="principal">Crear librito</button></span>
 </div></div>
 
 <script>
@@ -97,7 +118,24 @@ const cargarLocal = () => { try { const x = JSON.parse(localStorage.getItem("lib
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const porId = id => datos.articulos.find(a => a.id === id);
 const fecha = iso => { if (!iso) return ""; const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleDateString("es-ES", {day: "numeric", month: "short"}); };
-const nuevoIssue = (titulo, cuerpo) => window.open(`https://github.com/${datos.repo || REPO_DEF}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(cuerpo)}`, "_blank");
+const abrirIssue = (titulo, cuerpo) => window.open(`https://github.com/${datos.repo || REPO_DEF}/issues/new?title=${encodeURIComponent(titulo)}&body=${encodeURIComponent(cuerpo)}`, "_blank");
+const tokenGuardado = () => { try { return localStorage.getItem("feedsia-token") || ""; } catch (e) { return ""; } };
+// Con el token del Panel (permiso Issues: Read and write) se envía en un toque; si no, se abre GitHub.
+async function nuevoIssue(titulo, cuerpo, idOk) {
+  const t = tokenGuardado();
+  if (t) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${datos.repo || REPO_DEF}/issues`, {method: "POST",
+        headers: {Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json"}, body: JSON.stringify({title: titulo, body: cuerpo})});
+      if (r.ok) { avisar(idOk, "Enviado. En 1-2 minutos estará hecho (te avisará GitHub)."); return true; }
+      if (r.status !== 403 && r.status !== 404) throw new Error(r.status);
+      avisar(idOk, "Tu token no tiene permiso de «Issues»: abro GitHub para que lo envíes tú.");
+    } catch (e) { avisar(idOk, "No se pudo enviar directamente: abro GitHub."); }
+  }
+  abrirIssue(titulo, cuerpo);
+  return false;
+}
+function avisar(id, txt) { const e = $(id); if (!e) return; e.textContent = txt; e.style.display = txt ? "block" : "none"; }
 const mostrar = (id, txt) => { const el = $(id); el.textContent = txt; el.style.display = txt ? "block" : "none"; };
 
 function pintarArticulos() {
@@ -105,7 +143,7 @@ function pintarArticulos() {
   const lista = datos.articulos.filter(a => !q || (a.titulo + " " + a.sitio + " " + (a.autor || "")).toLowerCase().includes(q));
   $("articulos").innerHTML = lista.length ? lista.map(a => `
     <li><input type="checkbox" data-id="${esc(a.id)}" ${elegidos.includes(a.id) ? "checked" : ""} aria-label="Elegir">
-      <div class="crece"><div class="t">${esc(a.titulo)}</div>
+      <div class="crece"><div class="t">${esc(a.titulo)} ${a.escuchar ? '<span class="etq">🎧 en cola</span>' : ""}</div>
       <div class="m">${esc(a.sitio)} · ~${a.paginas_aprox} pág. · guardado ${fecha(a.guardado)} · <a href="${esc(a.url)}" target="_blank" rel="noopener">original</a></div></div></li>`).join("")
     : `<li class="vacio">${datos.articulos.length ? "Nada coincide con la búsqueda." : "Todavía no has guardado ninguna página."}</li>`;
   $("articulos").querySelectorAll("input[type=checkbox]").forEach(c => c.onchange = () => {
@@ -155,8 +193,9 @@ $("guardar").onclick = () => {
   if (!urls.length) return mostrar("err-urls", "Pega al menos una dirección que empiece por http.");
   mostrar("err-urls", "");
   let host = ""; try { host = new URL(urls[0]).hostname.replace("www.", ""); } catch (e) {}
-  nuevoIssue(`Guardar: ${host}${urls.length > 1 ? ` y ${urls.length - 1} más` : ""}`, urls.join("\n"));
-  $("urls").value = "";
+  const escuchar = $("guardar-escuchar").checked;
+  nuevoIssue(`Guardar: ${host}${urls.length > 1 ? ` y ${urls.length - 1} más` : ""}`, urls.join("\n") + (escuchar ? "\nescuchar: si" : ""), "ok-urls");
+  $("urls").value = ""; $("recibido-titulo").style.display = "none";
 };
 
 $("crear").onclick = () => {
@@ -165,12 +204,41 @@ $("crear").onclick = () => {
   const titulo = $("titulo").value.trim() || "Lecturas";
   const enc = document.querySelector("input[name=enc]:checked").value;
   const cuerpo = `accion: librito\ntitulo: ${titulo}\nsubtitulo: ${$("subtitulo").value.trim()}\nencuadernacion: ${enc}\nkindle: ${$("kindle").checked ? "si" : "no"}\narticulos:\n` + elegidos.map(id => `- ${id}`).join("\n");
-  nuevoIssue(`Librito: ${titulo}`, cuerpo);
+  nuevoIssue(`Librito: ${titulo}`, cuerpo, "ok-librito");
 };
+$("escuchar-sel").onclick = () => {
+  if (!elegidos.length) { mostrar("err-librito", "Elige al menos un artículo."); $("err-librito").scrollIntoView({behavior: "smooth", block: "center"}); return; }
+  mostrar("err-librito", "");
+  nuevoIssue(`Escuchar: ${elegidos.length} artículo${elegidos.length > 1 ? "s" : ""}`, "articulos:\n" + elegidos.map(id => `- ${id}`).join("\n"), "ok-librito");
+};
+$("enviar-cola").onclick = () => {
+  if (!datos.articulos.some(a => a.escuchar)) return avisar("ok-cola", "La cola está vacía.");
+  nuevoIssue("Escuchar: cola", "Enviar la cola de escucha pendiente.", "ok-cola");
+};
+function pintarCola() {
+  const cola = datos.articulos.filter(a => a.escuchar);
+  const min = cola.reduce((s, a) => s + (a.minutos_audio || 5), 0);
+  $("cola").innerHTML = cola.length ? cola.map(a => `<li><div class="crece"><div class="t">${esc(a.titulo)}</div><div class="m">${esc(a.sitio)} · ~${a.minutos_audio || "?"} min</div></div></li>`).join("")
+    + `<li class="m">Total: unos ${min} minutos de escucha.</li>` : `<li class="vacio">No hay nada en la cola. Marca «Añadir a la cola de escucha» al guardar.</li>`;
+}
+// Recibir una página compartida desde otra app (Inoreader, Chrome…)
+(function recibirCompartido() {
+  const p = new URLSearchParams(location.search);
+  const texto = [p.get("url"), p.get("text"), p.get("title")].filter(Boolean).join(" ");
+  const url = (texto.match(/https?:\/\/\S+/) || [])[0];
+  if (!url) return;
+  $("urls").value = url;
+  if (p.get("title")) { $("recibido-titulo").textContent = "📥 " + p.get("title"); $("recibido-titulo").style.display = "block"; }
+  $("caja-guardar").id = "recibido";
+  history.replaceState(null, "", location.pathname);
+  setTimeout(() => $("guardar").scrollIntoView({block: "center"}), 50);
+})();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if (tokenGuardado()) $("ayuda-guardar").textContent = "Se envía directamente con tu token del Panel.";
 
 cargarLocal();
 fetch("biblioteca.json?v=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) datos = j; })
-  .catch(() => {}).finally(() => { pintarArticulos(); pintarElegidos(); pintarLibritos(); });
+  .catch(() => {}).finally(() => { pintarArticulos(); pintarElegidos(); pintarLibritos(); pintarCola(); });
 </script>
 </body>
 </html>

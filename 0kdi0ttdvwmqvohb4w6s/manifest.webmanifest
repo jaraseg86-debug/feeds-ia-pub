@@ -1,0 +1,20 @@
+{
+  "name": "Biblioteca feeds-ia",
+  "short_name": "Biblioteca",
+  "description": "Guardar páginas para libritos y para escuchar",
+  "start_url": "biblioteca.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fbf8f2",
+  "theme_color": "#a0522d",
+  "lang": "es",
+  "icons": [
+    {"src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ],
+  "share_target": {
+    "action": "biblioteca.html",
+    "method": "GET",
+    "params": {"title": "title", "text": "text", "url": "url"}
+  }
+}

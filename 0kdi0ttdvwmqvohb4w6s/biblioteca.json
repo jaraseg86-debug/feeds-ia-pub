@@ -12,7 +12,9 @@
    "palabras": 2100,
    "imagenes": 1,
    "paginas_aprox": 7,
-   "guardado": "2026-12-07T20:47:15+00:00"
+   "guardado": "2026-12-07T20:47:15+00:00",
+   "minutos_audio": 13,
+   "escuchar": false
   },
   {
    "id": "20261207-inencontrables-la-escritura-en-el-margen-5d8a",
@@ -25,7 +27,9 @@
    "palabras": 2028,
    "imagenes": 1,
    "paginas_aprox": 6,
-   "guardado": "2026-12-07T20:47:14+00:00"
+   "guardado": "2026-12-07T20:47:14+00:00",
+   "minutos_audio": 13,
+   "escuchar": false
   },
   {
    "id": "20261207-el-problema-no-es-pangram-sino-los-vagos-5d33",
@@ -38,7 +42,9 @@
    "palabras": 2735,
    "imagenes": 1,
    "paginas_aprox": 9,
-   "guardado": "2026-12-07T20:47:13+00:00"
+   "guardado": "2026-12-07T20:47:13+00:00",
+   "minutos_audio": 17,
+   "escuchar": false
   }
  ],
  "libritos": [

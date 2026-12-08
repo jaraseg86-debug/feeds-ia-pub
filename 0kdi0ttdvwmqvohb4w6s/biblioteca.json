@@ -13,8 +13,9 @@
    "imagenes": 0,
    "paginas_aprox": 1,
    "minutos_audio": 3,
-   "escuchar": true,
-   "guardado": "2026-12-08T08:08:42+00:00"
+   "escuchar": false,
+   "guardado": "2026-12-08T08:08:42+00:00",
+   "escuchado": "2026-12-08"
   },
   {
    "id": "20261207-dios-era-de-carbono-bc7f",

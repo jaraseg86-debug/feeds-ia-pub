@@ -67,6 +67,26 @@ label.opcion input{accent-color:var(--acento);margin-top:3px}
     <div id="ok-urls" class="ok" style="display:none"></div>
   </div>
 
+  <details class="caja" id="caja-pegar" style="margin-top:10px">
+    <summary style="cursor:pointer"><b>¿La web no deja guardarse? Pega el texto</b> <span class="m">(El País, muros de pago…)</span></summary>
+    <p class="m">Copia el artículo desde el navegador (donde ya estás identificado) y pégalo aquí. Si prefieres que una IA lo limpie antes
+      (también a partir de capturas de pantalla), copia el prompt, pégalo en la IA junto con el texto o las imágenes, y pega aquí su respuesta.</p>
+    <div class="fila"><button id="copiar-prompt">📋 Copiar prompt para una IA</button><span id="ok-prompt" class="m"></span></div>
+    <details><summary class="m" style="margin-top:6px">Ver el prompt</summary><pre id="texto-prompt" style="white-space:pre-wrap;font-size:.8rem;background:var(--fondo);padding:8px;border-radius:8px"></pre></details>
+    <label class="m" for="pegado" style="display:block;margin-top:10px">Texto del artículo</label>
+    <textarea id="pegado" style="min-height:180px" placeholder="Pega aquí el texto en bruto o la respuesta de la IA"></textarea>
+    <div class="grid2" style="margin-top:8px">
+      <div><label class="m" for="p-titulo">Título</label><input type="text" id="p-titulo"></div>
+      <div><label class="m" for="p-fuente">Web / periódico</label><input type="text" id="p-fuente" placeholder="El País"></div>
+      <div><label class="m" for="p-autor">Autor (opcional)</label><input type="text" id="p-autor"></div>
+      <div><label class="m" for="p-url">Dirección original (opcional)</label><input type="text" id="p-url" placeholder="https://…"></div>
+    </div>
+    <label class="opcion"><input type="checkbox" id="p-escuchar"><span>🎧 Añadir también a la <b>cola de escucha</b></span></label>
+    <div class="fila" style="justify-content:flex-end"><button id="guardar-texto" class="principal">Guardar texto</button></div>
+    <div id="err-pegar" class="aviso" style="display:none"></div>
+    <div id="ok-pegar" class="ok" style="display:none"></div>
+  </details>
+
   <h2>🎧 Cola de escucha</h2>
   <div class="caja">
     <ul id="cola" class="lista"></ul>
@@ -221,6 +241,74 @@ function pintarCola() {
   $("cola").innerHTML = cola.length ? cola.map(a => `<li><div class="crece"><div class="t">${esc(a.titulo)}</div><div class="m">${esc(a.sitio)} · ~${a.minutos_audio || "?"} min</div></div></li>`).join("")
     + `<li class="m">Total: unos ${min} minutos de escucha.</li>` : `<li class="vacio">No hay nada en la cola. Marca «Añadir a la cola de escucha» al guardar.</li>`;
 }
+/* ── Texto pegado ── */
+const PROMPT = `Te paso un artículo (texto copiado de una web o capturas de pantalla). Quiero guardarlo para leerlo en un librito impreso y escucharlo con un lector de voz.
+
+Devuélvemelo limpio y maquetado EXACTAMENTE en este formato, dentro de un único bloque de código y sin ningún comentario tuyo:
+
+TÍTULO: (título del artículo)
+AUTOR: (autor o autores; vacío si no aparece)
+FUENTE: (periódico, revista o web)
+FECHA: (AAAA-MM-DD; vacío si no aparece)
+URL: (dirección, si aparece; si no, vacío)
+---
+(texto del artículo en Markdown)
+
+Reglas:
+- Transcribe FIELMENTE el texto del autor: no resumas, no reescribas, no añadas nada ni corrijas el estilo.
+- Si me pasas varias capturas, júntalas en orden y no repitas las partes que se solapan entre una y otra.
+- Quita todo lo que no sea el artículo: menús, anuncios, botones de compartir, «Lee también», avisos de cookies o de suscripción, comentarios de lectores, créditos de fotos y pies de foto publicitarios.
+- Une las líneas que estén partidas a mitad de frase. Separa los párrafos con una línea en blanco.
+- Subtítulos con «## », citas destacadas con «> », listas con «- ».
+- Usa *cursiva* y **negrita** solo donde el original las tenga.
+- Si el artículo empieza con una entradilla o subtítulo, ponla como primer párrafo en *cursiva*.
+- No incluyas imágenes ni enlaces.`;
+$("texto-prompt").textContent = PROMPT;
+$("copiar-prompt").onclick = async () => {
+  try { await navigator.clipboard.writeText(PROMPT); $("ok-prompt").textContent = "Copiado ✓"; }
+  catch (e) {
+    const t = el => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+    $("texto-prompt").parentElement.open = true; t($("texto-prompt")); $("ok-prompt").textContent = "Selecciónalo y cópialo a mano";
+  }
+};
+const CAB = {"título": "p-titulo", "titulo": "p-titulo", "autor": "p-autor", "fuente": "p-fuente", "web": "p-fuente", "url": "p-url"};
+$("pegado").oninput = () => {
+  // Si viene con cabecera (TÍTULO:, AUTOR:…), rellena los campos
+  const limpio = $("pegado").value.replace(/^\s*```[a-z]*\s*\n/, "");
+  for (const linea of limpio.split("\n").slice(0, 8)) {
+    const m = linea.match(/^\s*([A-Za-zÁÉÍÓÚáéíóú]+)\s*:\s*(.+)$/);
+    if (m && CAB[m[1].toLowerCase()] && !$(CAB[m[1].toLowerCase()]).value) $(CAB[m[1].toLowerCase()]).value = m[2].trim();
+  }
+};
+$("guardar-texto").onclick = async () => {
+  mostrar("err-pegar", ""); avisar("ok-pegar", "");
+  let texto = $("pegado").value.trim().replace(/^```[a-z]*\s*\n|\n```\s*$/g, "");
+  if (texto.split(/\s+/).length < 30) return mostrar("err-pegar", "Pega el texto del artículo (parece demasiado corto).");
+  const t = tokenGuardado();
+  if (!t) return mostrar("err-pegar", "Para guardar texto hace falta conectar antes el token en el Panel (permiso Contents: Read and write).");
+  // Quita la cabecera del texto: los campos de arriba mandan
+  const lineas = texto.split("\n"); let i = 0;
+  while (i < lineas.length && (/^\s*[A-Za-zÁÉÍÓÚáéíóú]+\s*:/.test(lineas[i]) && CAB[lineas[i].split(":")[0].trim().toLowerCase()] !== undefined
+         || /^\s*(fecha|escuchar)\s*:/i.test(lineas[i]) || !lineas[i].trim())) i++;
+  if (lineas[i] && lineas[i].trim() === "---") i++;
+  const fecha = (texto.match(/^\s*fecha\s*:\s*(\d{4}-\d{2}-\d{2})/im) || [])[1] || "";
+  const cuerpo = lineas.slice(i).join("\n").trim();
+  const titulo = $("p-titulo").value.trim() || cuerpo.split("\n")[0].slice(0, 90);
+  const md = `TÍTULO: ${titulo}\nAUTOR: ${$("p-autor").value.trim()}\nFUENTE: ${$("p-fuente").value.trim()}\nFECHA: ${fecha}\nURL: ${$("p-url").value.trim()}\nESCUCHAR: ${$("p-escuchar").checked ? "si" : "no"}\n---\n${cuerpo}\n`;
+  const nombre = `entrada/${new Date().toISOString().replace(/[:.]/g, "-")}.md`;
+  const b64 = (() => { const bytes = new TextEncoder().encode(md); let s = ""; bytes.forEach(b => s += String.fromCharCode(b)); return btoa(s); })();
+  $("guardar-texto").disabled = true;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${datos.repo || REPO_DEF}/contents/${nombre}`, {method: "PUT",
+      headers: {Authorization: `Bearer ${t}`, Accept: "application/vnd.github+json"}, body: JSON.stringify({message: `Texto pegado: ${titulo}`, content: b64, branch: "main"})});
+    if (!r.ok) throw new Error(r.status);
+    avisar("ok-pegar", `Enviado «${titulo}». En 1-2 minutos aparecerá en la biblioteca.`);
+    ["pegado", "p-titulo", "p-autor", "p-fuente", "p-url"].forEach(id => $(id).value = "");
+  } catch (e) {
+    mostrar("err-pegar", e.message === "403" || e.message === "404" ? "Tu token no tiene permiso para escribir en el repositorio (Contents: Read and write)." : `No se pudo enviar (${e.message}).`);
+  } finally { $("guardar-texto").disabled = false; }
+};
+
 // Recibir una página compartida desde otra app (Inoreader, Chrome…)
 (function recibirCompartido() {
   const p = new URLSearchParams(location.search);

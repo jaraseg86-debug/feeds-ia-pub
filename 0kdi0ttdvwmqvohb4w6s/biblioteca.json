@@ -2,22 +2,6 @@
  "repo": "jaraseg86-debug/feeds-ia",
  "articulos": [
   {
-   "id": "20261208-prueba-de-texto-pegado-887e",
-   "url": "",
-   "titulo": "Prueba de texto pegado",
-   "autor": "",
-   "sitio": "Prueba",
-   "fecha": "",
-   "descripcion": "",
-   "palabras": 101,
-   "imagenes": 0,
-   "paginas_aprox": 1,
-   "minutos_audio": 1,
-   "escuchar": false,
-   "guardado": "2026-12-08T08:12:58+00:00",
-   "origen": "texto pegado"
-  },
-  {
    "id": "20261208-el-real-madrid-ante-la-remontada-imposib-a934",
    "url": "https://www.marca.com/futbol/real-madrid/2026/12/08/real-madrid-remontada-imposible.html",
    "titulo": "El Real Madrid, ante la remontada imposible",

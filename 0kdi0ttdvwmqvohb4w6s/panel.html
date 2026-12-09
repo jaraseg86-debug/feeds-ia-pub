@@ -44,6 +44,9 @@ label.fila{flex-wrap:nowrap;align-items:flex-start}
 label.fila input{margin-top:3px;flex:none}
 label.fila span{flex:1}
 .opml li{list-style:none;padding:4px 0}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.chip{padding:4px 0;width:42px;text-align:center;border-radius:20px;font-size:.85rem}
+.chip.on{background:var(--acento);border-color:var(--acento);color:#fff}
 .opml ul{padding:0;margin:6px 0;max-height:260px;overflow:auto}
 </style>
 </head>
@@ -232,6 +235,8 @@ function validar() {
     if (!g.titulo) errores.push(`Hay un grupo sin título.`);
     if (!/^[a-z0-9-]+$/.test(g.id || "")) errores.push(`El grupo «${g.titulo}» tiene un identificador no válido.`);
     if (ids.has(g.id)) errores.push(`Hay dos grupos con el identificador «${g.id}».`); ids.add(g.id);
+    if (g.horas && !g.horas.length) errores.push(`«${g.titulo}» no tiene ninguna hora marcada.`);
+    if (g.dias && !g.dias.length) errores.push(`«${g.titulo}» no tiene ningún día marcado.`);
     const fuentes = g.tipo === "portadas" ? lista(g.periodicos) : lista(g.feeds);
     if (!fuentes.length) errores.push(`«${g.titulo}» no tiene ningún ${g.tipo === "portadas" ? "periódico" : "feed"}.`);
     fuentes.forEach(f => {
@@ -279,6 +284,33 @@ function campo(etiqueta, control, ayuda) {
   return el("div", {}, el("label", {className: "campo", textContent: etiqueta}), control, ayuda ? el("div", {className: "m", textContent: ayuda}) : "");
 }
 
+const DIAS = [["lun", "L"], ["mar", "M"], ["mie", "X"], ["jue", "J"], ["vie", "V"], ["sab", "S"], ["dom", "D"]];
+function editorCalendario(g, cambio) {
+  if (g.hora !== undefined && g.horas === undefined) { g.horas = [+g.hora]; }
+  delete g.hora;
+  const horas = () => g.horas || [7, 15];
+  const dias = () => g.dias || DIAS.map(d => d[0]);
+  const resumen = el("div", {className: "m", style: "margin-top:6px"});
+  const pintarResumen = () => {
+    const h = horas(), d = dias();
+    const txtDias = d.length === 7 ? "todos los días" : (d.join(",") === "lun,mar,mie,jue,vie" ? "de lunes a viernes" : DIAS.filter(x => d.includes(x[0])).map(x => x[1]).join(" "));
+    resumen.textContent = h.length ? `Se actualiza a las ${h.map(x => x + ":00").join(", ")}, ${txtDias}. (Puede retrasarse unos minutos.)` : "Sin horas: este grupo no se actualizará.";
+  };
+  const chipsHoras = el("div", {className: "chips"}, ...Array.from({length: 17}, (_, k) => k + 6).map(h => {
+    const b = el("button", {className: "chip" + (horas().includes(h) ? " on" : ""), textContent: h, ariaLabel: `${h}:00`});
+    b.onclick = () => { const a = new Set(horas()); a.has(h) ? a.delete(h) : a.add(h); g.horas = [...a].sort((x, y) => x - y); b.classList.toggle("on"); pintarResumen(); cambio(); };
+    return b;
+  }));
+  const chipsDias = el("div", {className: "chips"}, ...DIAS.map(([v, l]) => {
+    const b = el("button", {className: "chip" + (dias().includes(v) ? " on" : ""), textContent: l, ariaLabel: v});
+    b.onclick = () => { const a = new Set(dias()); a.has(v) ? a.delete(v) : a.add(v); g.dias = DIAS.map(d => d[0]).filter(d => a.has(d)); b.classList.toggle("on"); pintarResumen(); cambio(); };
+    return b;
+  }));
+  pintarResumen();
+  return el("div", {}, el("label", {className: "campo", textContent: "Horas (peninsular)"}), chipsHoras,
+    el("label", {className: "campo", textContent: "Días"}), chipsDias, resumen);
+}
+
 function editorGrupo(g, i) {
   const cambio = () => marcarCambios();
   const claveTexto = g.tipo === "filtro" ? "criterio" : "contexto";
@@ -292,13 +324,13 @@ function editorGrupo(g, i) {
 
   const partes = [
     campo("Título", el("input", {value: g.titulo || "", oninput: e => { g.titulo = e.target.value; cambio(); }})),
+    el("details", {open: true}, el("summary", {textContent: "Cuándo se actualiza"}), editorCalendario(g, cambio)),
     campo(g.tipo === "filtro" ? "Criterio: qué te interesa y qué no" : "Instrucciones para la IA", el("div", {}, plantillas, el("div", {style: "height:6px"}), texto),
       g.tipo === "filtro" ? "La IA decide artículo a artículo si pasa el filtro." : "Contexto que la IA tiene en cuenta al resumir y clasificar."),
   ];
   if (g.tipo === "portadas") {
     g.periodicos = g.periodicos || [];
-    partes.push(campo("Hora mínima (se genera una vez al día a partir de esta hora)", num("hora", 7)),
-      campo("Titulares por periódico", num("titulares_por_periodico", 20)),
+    partes.push(campo("Titulares por periódico", num("titulares_por_periodico", 20)),
       el("label", {className: "campo", textContent: "Periódicos"}), editorFuentes(g.periodicos, "periódicos", true, cambio));
   } else {
     g.feeds = g.feeds || [];
@@ -330,7 +362,7 @@ function pintar() {
     const caja = el("div", {className: "caja"},
       el("div", {className: "grupo-cab", onclick: () => { abierto ? abiertos.delete(g.id) : abiertos.add(g.id); pintar(); }},
         el("span", {className: "crece"}, el("div", {className: "t", textContent: g.titulo || "(sin título)"}),
-          el("div", {className: "m", textContent: `${n} ${g.tipo === "portadas" ? "periódicos" : "feeds"} · id: ${g.id}`})),
+          el("div", {className: "m", textContent: `${n} ${g.tipo === "portadas" ? "periódicos" : "feeds"} · ${(g.horas || (g.hora !== undefined ? [g.hora] : [7, 15])).map(h => h + "h").join(", ")}${g.dias && g.dias.length < 7 ? " · " + DIAS.filter(d => g.dias.includes(d[0])).map(d => d[1]).join("") : ""}`})),
         el("span", {className: "etq", textContent: TIPOS[g.tipo] || g.tipo}), el("span", {textContent: abierto ? "▾" : "▸"})));
     if (abierto) caja.append(editorGrupo(g, i));
     return caja;
@@ -392,7 +424,7 @@ $("crear-grupo").onclick = () => {
   const primera = Object.values(PLANTILLAS[tipo])[0];
   const g = {id, titulo, tipo};
   if (tipo === "filtro") Object.assign(g, {dias_ventana: 14, resumir: true, criterio: primera, feeds: []});
-  else if (tipo === "portadas") Object.assign(g, {hora: 7, titulares_por_periodico: 20, contexto: primera, periodicos: []});
+  else if (tipo === "portadas") Object.assign(g, {horas: [7], titulares_por_periodico: 20, contexto: primera, periodicos: []});
   else Object.assign(g, {dias_ventana: tipo === "eventos" ? 21 : 30, contexto: primera, feeds: []});
   cfg.grupos.push(g); abiertos.add(id); $("nuevo-titulo").value = ""; mostrar("err-nuevo", "");
   pintar(); marcarCambios();

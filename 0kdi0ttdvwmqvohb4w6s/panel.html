@@ -328,6 +328,21 @@ function editorGrupo(g, i) {
     campo(g.tipo === "filtro" ? "Criterio: qué te interesa y qué no" : "Instrucciones para la IA", el("div", {}, plantillas, el("div", {style: "height:6px"}), texto),
       g.tipo === "filtro" ? "La IA decide artículo a artículo si pasa el filtro." : "Contexto que la IA tiene en cuenta al resumir y clasificar."),
   ];
+  if (g.tipo === "noticias" || g.tipo === "portadas") {
+    const esEntradas = () => g.formato === "entradas";
+    const extra = el("div");
+    const pintarExtra = () => extra.replaceChildren(...(esEntradas() ? [
+      campo("Máximo de entradas destacadas al día", el("input", {type: "number", min: 1, max: 40, value: g.max_entradas ?? 15,
+        oninput: e => { g.max_entradas = +e.target.value; cambio(); }})),
+      campo("Título de la entrada final con el resto", el("input", {value: g.titulo_resto || "", placeholder: "Otras noticias",
+        oninput: e => { g.titulo_resto = e.target.value || undefined; cambio(); }}))] : []));
+    const sel = el("select", {onchange: e => { g.formato = e.target.value === "entradas" ? "entradas" : undefined; pintarExtra(); cambio(); }},
+      el("option", {value: "entradas", textContent: "Entradas independientes (con imagen) + una final con el resto", selected: esEntradas()}),
+      el("option", {value: "tabla", textContent: "Una sola entrada diaria con la tabla", selected: !esEntradas()}));
+    pintarExtra();
+    partes.push(campo("Cómo aparece en Inoreader", sel,
+      g.tipo === "portadas" ? "Destacadas = importancia media o alta." : "Destacadas = lo que afecta a secundaria o a Málaga."), extra);
+  }
   if (g.tipo === "portadas") {
     g.periodicos = g.periodicos || [];
     partes.push(campo("Titulares por periódico", num("titulares_por_periodico", 20)),

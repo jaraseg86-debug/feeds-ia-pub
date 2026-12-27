@@ -52,6 +52,15 @@ main{max-width:760px;margin:0 auto;padding:4px 10px 90px}
 .cuerpo blockquote{margin:8px 0 8px 10px;padding-left:10px;border-left:3px solid var(--borde);color:var(--suave)}
 .cuerpo table{display:block;overflow-x:auto;max-width:100%;border-collapse:collapse;font-size:.88rem}
 .cuerpo td,.cuerpo th{border-bottom:1px solid var(--borde);padding:4px 6px;vertical-align:top}
+/* Deslizar */
+.sw{position:relative;margin:8px 0;border-radius:12px;overflow:hidden;transition:height .25s,margin .25s,opacity .25s}
+.sw .it{margin:0;position:relative;z-index:1;transition:transform .2s;touch-action:pan-y}
+.sw .it.arrastrando{transition:none}
+.sw .fondo{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 22px;font-size:1.4rem;color:#fff;font-weight:600}
+.sw .fondo.der{background:#2e8b57} .sw .fondo.izq{background:#d08a00;justify-content:flex-end}
+.sw.tit-sw{margin:5px 0}
+.fijado-marca{font-size:.75rem;color:#d08a00;font-weight:600}
+.sec{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:12px 4px 2px}
 /* Cajón */
 #velo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:none}
 #cajon{position:fixed;top:0;bottom:0;left:0;width:min(86vw,340px);background:var(--papel);z-index:31;transform:translateX(-105%);transition:transform .2s;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top)) 0 30px}
@@ -113,6 +122,7 @@ input[type=checkbox]{width:auto}
   <div class="acciones">
     <a id="a-orig" target="_blank" rel="noopener"><span class="i">↗</span>Original</a>
     <button id="a-noleido"><span class="i">◌</span>No leído</button>
+    <button id="a-fijar"><span class="i">📌</span>Fijar</button>
     <button id="a-compartir"><span class="i">⤴</span>Compartir</button>
   </div>
 </section>
@@ -155,7 +165,7 @@ const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (let i
 /* ── Estado ── */
 let feeds = {actualizado: "", carpetas: [], feeds: []};
 const articulos = new Map();            // feedId → [art]
-let usuario = {leidos: {}, vistas: {}}, usuarioSha = null, usuarioSucio = false;
+let usuario = {leidos: {}, vistas: {}, fijados: {}}, usuarioSha = null, usuarioSucio = false;
 let vista = {tipo: "todo", id: null};
 let soloNoLeidos = true, marcarAlPasar = true;
 try { const p = JSON.parse(localStorage.getItem("lector-prefs") || "{}"); soloNoLeidos = p.soloNoLeidos ?? true; marcarAlPasar = p.marcarAlPasar ?? true; vista = p.vista || vista; } catch (e) {}
@@ -168,7 +178,7 @@ function estado(t) { $("#estado").textContent = t || ""; }
 async function cargarLocal() {
   const f = await idb.get("feeds.json"); if (f) feeds = f.data;
   for (const k of await idb.keys()) if (k.startsWith("a/")) { const v = await idb.get(k); articulos.set(v.data.id, v.data.articulos); }
-  const u = await idb.get("usuario"); if (u) { usuario = u.datos; usuarioSha = u.sha; usuarioSucio = !!u.sucio; }
+  const u = await idb.get("usuario"); if (u) { usuario = u.datos; usuario.fijados = usuario.fijados || {}; usuarioSha = u.sha; usuarioSucio = !!u.sucio; }
 }
 let sincronizando = false, ultimaSync = 0;
 async function sincronizar(manual) {
@@ -203,7 +213,8 @@ async function cargarUsuario() {
   try {
     const f = await gh(`/contents/estado.json?ref=${RAMA_USUARIO}`);
     const remoto = JSON.parse(de64(f.content));
-    usuario = {leidos: {...(remoto.leidos || {}), ...usuario.leidos}, vistas: {...(remoto.vistas || {}), ...(usuarioSucio ? usuario.vistas : {})}};
+    usuario = {leidos: {...(remoto.leidos || {}), ...usuario.leidos}, vistas: {...(remoto.vistas || {}), ...(usuarioSucio ? usuario.vistas : {})},
+               fijados: usuarioSucio ? (usuario.fijados || {}) : (remoto.fijados || {})};
     usuarioSha = f.sha;
     await idb.set("usuario", {datos: usuario, sha: usuarioSha, sucio: usuarioSucio});
     if (usuarioSucio) subirUsuario();
@@ -254,6 +265,14 @@ function marcar(a, valor = true) {
   if (valor) usuario.leidos[a.id] = new Date().toISOString(); else delete usuario.leidos[a.id];
   cambioUsuario();
 }
+const fijado = a => !!(usuario.fijados || {})[a.id];
+function fijar(a, f, valor) {
+  usuario.fijados = usuario.fijados || {};
+  if (valor) usuario.fijados[a.id] = {feed: f.id, titulo: a.titulo, enlace: a.enlace, fecha: a.fecha, imagen: a.imagen,
+                                      resumen: a.resumen, palabras: a.palabras, fijado: new Date().toISOString()};
+  else delete usuario.fijados[a.id];
+  cambioUsuario();
+}
 function hace(iso) {
   const d = new Date(iso), s = (Date.now() - d) / 1000;
   if (s < 3600) return `hace ${Math.max(1, Math.round(s / 60))} min`;
@@ -281,13 +300,30 @@ function imagenesDe(a) {
   if (a.html) { const t = document.createElement("template"); t.innerHTML = a.html; t.content.querySelectorAll("img").forEach(i => anadir(i.getAttribute("src"))); }
   return fotos.slice(0, 20);
 }
+function idsDeVista() {
+  if (vista.tipo === "feed") return [vista.id];
+  if (vista.tipo === "carpeta") return feeds.feeds.filter(f => f.carpeta === vista.id).map(f => f.id);
+  return feeds.feeds.map(f => f.id);
+}
+function fijadosDeVista() {
+  // Artículos fijados de esta vista: el del feed si sigue existiendo; si no, la copia guardada
+  const ids = new Set(idsDeVista()), out = [];
+  for (const [id, c] of Object.entries(usuario.fijados || {})) {
+    if (vista.tipo !== "fijados" && !ids.has(c.feed)) continue;
+    const f = feedPorId(c.feed) || {id: c.feed, nombre: "Feed eliminado", vista: "resumen"};
+    const a = (articulos.get(c.feed) || []).find(x => x.id === id) || {id, ...c, html: ""};
+    out.push({a, f});
+  }
+  return out.sort((x, y) => (y.a.fecha > x.a.fecha ? 1 : -1));
+}
 function articulosDeVista() {
   let ids;
+  if (vista.tipo === "fijados") return [];
   if (vista.tipo === "feed") ids = [vista.id];
   else if (vista.tipo === "carpeta") ids = feeds.feeds.filter(f => f.carpeta === vista.id).map(f => f.id);
   else ids = feeds.feeds.map(f => f.id);
   const todos = [];
-  for (const id of ids) { const f = feedPorId(id); if (!f) continue; for (const a of articulos.get(id) || []) todos.push({a, f}); }
+  for (const id of ids) { const f = feedPorId(id); if (!f) continue; for (const a of articulos.get(id) || []) if (!fijado(a)) todos.push({a, f}); }
   todos.sort((x, y) => (y.a.fecha > x.a.fecha ? 1 : -1));
   return todos;
 }
@@ -298,6 +334,7 @@ function pintarCajon() {
   const c = $("#cajon"), partes = [];
   const fila = (txt, n, clases, tipo, id) => `<div class="fila ${clases} ${vista.tipo === tipo && vista.id === id ? "sel" : ""}" data-tipo="${tipo}" data-id="${esc(id ?? "")}">${txt}<span class="n">${n || ""}</span></div>`;
   partes.push(fila("📰 Todo", noLeidosDe(feeds.feeds.map(f => f.id)), "carp", "todo", null));
+  partes.push(fila("📌 Fijados", Object.keys(usuario.fijados || {}).length, "carp", "fijados", null));
   const carpetas = [...new Set([...(feeds.carpetas || []), ...feeds.feeds.map(f => f.carpeta)])].filter(Boolean);
   partes.push("<h2>Carpetas</h2>");
   for (const cp of carpetas) {
@@ -312,7 +349,7 @@ function pintarCajon() {
 let lista = [], mostrados = 0;
 const PAGINA = 40;
 function pintarLista() {
-  const titulo = vista.tipo === "todo" ? "Todo" : vista.tipo === "carpeta" ? vista.id : (feedPorId(vista.id) || {}).nombre || "Lector";
+  const titulo = vista.tipo === "todo" ? "Todo" : vista.tipo === "fijados" ? "📌 Fijados" : vista.tipo === "carpeta" ? vista.id : (feedPorId(vista.id) || {}).nombre || "Lector";
   $("#titulo").textContent = titulo;
   $("#b-noleidos").textContent = soloNoLeidos ? "◉" : "○";
   lista = articulosDeVista().filter(x => !soloNoLeidos || !leido(x.a) || x.a._fijado);
@@ -328,12 +365,19 @@ function pintarLista() {
       m.append(cab);
     }
   }
+  const fij = fijadosDeVista();
+  if (fij.length) {
+    m.insertAdjacentHTML("beforeend", `<div class="sec">📌 Fijados (${fij.length})</div>`);
+    for (const x of fij) m.append(tarjeta(x));
+    if (vista.tipo !== "fijados") m.insertAdjacentHTML("beforeend", `<div class="sec">Artículos</div>`);
+  }
+  if (vista.tipo === "fijados") { if (!fij.length) m.insertAdjacentHTML("beforeend", `<p class="vacio">No tienes nada fijado. Desliza un artículo a la izquierda para fijarlo.</p>`); return; }
   if (!lista.length) { m.insertAdjacentHTML("beforeend", `<p class="vacio">${token ? (soloNoLeidos ? "No hay nada sin leer aquí. 🎉" : "No hay artículos.") : "Conecta el token en ⚙ Ajustes."}</p>`); return; }
   masArticulos();
 }
 function tarjeta({a, f}) {
   const v = vistaDe(f), cls = leido(a) ? " leido" : "";
-  const meta = `<div class="m">${esc(f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
+  const meta = `<div class="m">${fijado(a) ? '<span class="fijado-marca">📌 </span>' : ""}${esc(f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
   const img = a.imagen ? `<img src="${esc(a.imagen)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   let html;
   if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${esc(a.titulo)}</div>${meta}</div>`;
@@ -356,10 +400,41 @@ function tarjeta({a, f}) {
       cont.textContent = `${i + 1}/${puntos.length}`; puntos.forEach((p, k) => p.classList.toggle("on", k === i)); }, {passive: true});
     pista.addEventListener("click", ev => ev.stopPropagation() || abrir(a, f));
   }
-  n.onclick = ev => { if (ev.target.closest("a")) return; abrir(a, f); };
+  n.onclick = ev => { if (n._arrastrado) { n._arrastrado = false; return; } if (ev.target.closest("a")) return; abrir(a, f); };
   n._art = a;
-  return n;
+  return deslizable(n, a, f, v);
 }
+function deslizable(n, a, f, v) {
+  // Derecha = leído / no leído · Izquierda = fijar / desfijar
+  const w = document.createElement("div"); w.className = "sw" + (v === "titulares" ? " tit-sw" : "");
+  const fondo = document.createElement("div"); fondo.className = "fondo";
+  w.append(fondo, n);
+  let x0 = 0, y0 = 0, dx = 0, activo = false, decidido = false;
+  n.addEventListener("touchstart", e => { if (e.target.closest(".pista")) return; const t = e.touches[0];
+    x0 = t.clientX; y0 = t.clientY; dx = 0; activo = true; decidido = false; }, {passive: true});
+  n.addEventListener("touchmove", e => { if (!activo) return; const t = e.touches[0]; const ddx = t.clientX - x0, ddy = t.clientY - y0;
+    if (!decidido) { if (Math.abs(ddx) < 12 && Math.abs(ddy) < 12) return; decidido = true; if (Math.abs(ddy) > Math.abs(ddx)) { activo = false; return; } }
+    dx = ddx; n.classList.add("arrastrando"); n.style.transform = `translateX(${dx}px)`;
+    fondo.className = "fondo " + (dx > 0 ? "der" : "izq");
+    fondo.textContent = dx > 0 ? (leido(a) ? "◌ No leído" : "✓ Leído") : (fijado(a) ? "Desfijar 📌" : "Fijar 📌"); }, {passive: true});
+  const soltar = () => { if (!activo) return; activo = false; n.classList.remove("arrastrando");
+    const umbral = Math.min(110, n.offsetWidth * 0.28);
+    if (Math.abs(dx) > 8) n._arrastrado = true;
+    if (dx > umbral) {
+      const ahora = !leido(a); marcar(a, ahora); a._fijado = !soloNoLeidos;
+      n.classList.toggle("leido", ahora); toast(ahora ? "Marcado como leído" : "Marcado como no leído", 1400);
+      if (ahora && soloNoLeidos && !fijado(a)) { n.style.transform = "translateX(110%)"; setTimeout(() => quitar(w), 180); } else n.style.transform = "";
+    } else if (dx < -umbral) {
+      const ahora = !fijado(a); fijar(a, f, ahora); toast(ahora ? "📌 Fijado: siempre arriba" : "Desfijado", 1400);
+      n.style.transform = ""; setTimeout(pintarLista, 220);
+    } else n.style.transform = "";
+    setTimeout(() => { if (!activo) fondo.className = "fondo"; fondo.textContent = ""; }, 220);
+    actualizarContadores(); };
+  n.addEventListener("touchend", soltar); n.addEventListener("touchcancel", soltar);
+  return w;
+}
+function quitar(w) { w.style.height = w.offsetHeight + "px"; requestAnimationFrame(() => { w.style.height = "0"; w.style.margin = "0"; w.style.opacity = "0"; });
+  setTimeout(() => w.remove(), 260); }
 const observador = new IntersectionObserver(entradas => {
   if (!marcarAlPasar) return;
   for (const e of entradas) if (!e.isIntersecting && e.boundingClientRect.bottom < 0) {
@@ -369,7 +444,7 @@ const observador = new IntersectionObserver(entradas => {
 function masArticulos() {
   const m = $("#lista"); m.querySelector(".pie-lista")?.remove();
   const trozo = lista.slice(mostrados, mostrados + PAGINA); mostrados += trozo.length;
-  for (const x of trozo) { const n = tarjeta(x); m.append(n); observador.observe(n); }
+  for (const x of trozo) { const w = tarjeta(x); m.append(w); observador.observe(w.querySelector(".it")); }
   const pie = document.createElement("div"); pie.className = "pie-lista";
   if (mostrados < lista.length) pie.append(Object.assign(document.createElement("button"), {className: "btn", textContent: `Ver más (${lista.length - mostrados})`, onclick: masArticulos}));
   pie.append(Object.assign(document.createElement("button"), {className: "btn", textContent: "✓ Marcar todo como leído", onclick: marcarTodo}));
@@ -399,6 +474,7 @@ function abrir(a, f) {
     (a.palabras < 120 && a.enlace ? `<p><a href="${esc(a.enlace)}" target="_blank" rel="noopener">Leer el artículo completo en la web →</a></p>` : "");
   $("#a-orig").href = a.enlace || "#";
   $("#a-noleido").innerHTML = '<span class="i">◌</span>No leído';
+  $("#a-fijar").innerHTML = `<span class="i">📌</span>${fijado(a) ? "Desfijar" : "Fijar"}`;
   $("#p-art").classList.add("abierta"); $("#p-art").scrollTop = 0;
   history.pushState({art: true}, "");
   document.querySelectorAll(".it").forEach(n => { if (n._art === a) n.classList.add("leido"); });
@@ -408,6 +484,8 @@ function cerrarArt() { $("#p-art").classList.remove("abierta"); actual = null; }
 $("#b-volver").onclick = () => history.back();
 $("#a-noleido").onclick = () => { if (!actual) return; marcar(actual.a, false); actual.a._fijado = true; toast("Marcado como no leído");
   document.querySelectorAll(".it").forEach(n => { if (n._art === actual.a) n.classList.remove("leido"); }); actualizarContadores(); };
+$("#a-fijar").onclick = () => { if (!actual) return; const ahora = !fijado(actual.a); fijar(actual.a, actual.f, ahora);
+  $("#a-fijar").innerHTML = `<span class="i">📌</span>${ahora ? "Desfijar" : "Fijar"}`; toast(ahora ? "📌 Fijado: siempre arriba" : "Desfijado"); pintarTodo(); };
 $("#a-compartir").onclick = async () => { if (!actual) return; const d = {title: actual.a.titulo, url: actual.a.enlace};
   try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(actual.a.enlace); toast("Enlace copiado"); } } catch (e) {} };
 window.addEventListener("popstate", () => {

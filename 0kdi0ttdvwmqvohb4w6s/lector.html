@@ -165,7 +165,7 @@ const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (let i
 /* ── Estado ── */
 let feeds = {actualizado: "", carpetas: [], feeds: []};
 const articulos = new Map();            // feedId → [art]
-let usuario = {leidos: {}, vistas: {}, fijados: {}}, usuarioSha = null, usuarioSucio = false;
+let usuario = {leidos: {}, vistas: {}, fijados: {}, abrir: {}}, usuarioSha = null, usuarioSucio = false;
 let vista = {tipo: "todo", id: null};
 let soloNoLeidos = true, marcarAlPasar = true;
 try { const p = JSON.parse(localStorage.getItem("lector-prefs") || "{}"); soloNoLeidos = p.soloNoLeidos ?? true; marcarAlPasar = p.marcarAlPasar ?? true; vista = p.vista || vista; } catch (e) {}
@@ -214,7 +214,8 @@ async function cargarUsuario() {
     const f = await gh(`/contents/estado.json?ref=${RAMA_USUARIO}`);
     const remoto = JSON.parse(de64(f.content));
     usuario = {leidos: {...(remoto.leidos || {}), ...usuario.leidos}, vistas: {...(remoto.vistas || {}), ...(usuarioSucio ? usuario.vistas : {})},
-               fijados: usuarioSucio ? (usuario.fijados || {}) : (remoto.fijados || {})};
+               fijados: usuarioSucio ? (usuario.fijados || {}) : (remoto.fijados || {}),
+               abrir: {...(remoto.abrir || {}), ...(usuarioSucio ? usuario.abrir || {} : {})}};
     usuarioSha = f.sha;
     await idb.set("usuario", {datos: usuario, sha: usuarioSha, sucio: usuarioSucio});
     if (usuarioSucio) subirUsuario();
@@ -359,9 +360,15 @@ function pintarLista() {
     const f = feedPorId(vista.id);
     if (f) {
       const cab = document.createElement("div"); cab.className = "cab-vista";
-      cab.innerHTML = `Ver como <select>${Object.entries(VISTAS).map(([k, v]) => `<option value="${k}" ${vistaDe(f) === k ? "selected" : ""}>${v}</option>`).join("")}</select>` +
+      const web = (usuario.abrir || {})[f.id] === "web";
+      cab.style.flexWrap = "wrap";
+      cab.innerHTML = `Ver como <select class="s-vista">${Object.entries(VISTAS).map(([k, v]) => `<option value="${k}" ${vistaDe(f) === k ? "selected" : ""}>${v}</option>`).join("")}</select>` +
+        `Al tocar <select class="s-abrir"><option value="app" ${web ? "" : "selected"}>Leer aquí</option><option value="web" ${web ? "selected" : ""}>Abrir la web</option></select>` +
         (f.error ? `<span class="err">⚠ ${esc(f.error)}</span>` : "");
-      cab.querySelector("select").onchange = e => { usuario.vistas[f.id] = e.target.value; cambioUsuario(); pintarLista(); };
+      cab.querySelector(".s-vista").onchange = e => { usuario.vistas[f.id] = e.target.value; cambioUsuario(); pintarLista(); };
+      cab.querySelector(".s-abrir").onchange = e => { usuario.abrir = usuario.abrir || {};
+        if (e.target.value === "web") usuario.abrir[f.id] = "web"; else delete usuario.abrir[f.id];
+        cambioUsuario(); toast(e.target.value === "web" ? "Este feed se abrirá en la web" : "Este feed se leerá aquí"); };
       m.append(cab);
     }
   }
@@ -464,6 +471,13 @@ function pintarTodo() { pintarCajon(); pintarLista(); }
 /* ── Artículo ── */
 let actual = null;
 function abrir(a, f) {
+  if ((usuario.abrir || {})[f.id] === "web" && a.enlace) {   // este feed se lee en la web original
+    if (!leido(a)) { a._fijado = true; marcar(a); }
+    document.querySelectorAll(".it").forEach(n => { if (n._art === a) n.classList.add("leido"); });
+    actualizarContadores();
+    window.open(a.enlace, "_blank", "noopener");
+    return;
+  }
   actual = {a, f};
   if (!leido(a)) { a._fijado = true; marcar(a); }
   const conImagenEnTexto = a.html && a.imagen && a.html.includes(a.imagen);

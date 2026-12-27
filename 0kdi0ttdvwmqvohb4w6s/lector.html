@@ -368,6 +368,9 @@ function pintarLista() {
       cab.style.flexWrap = "wrap";
       cab.innerHTML = `Ver como <select class="s-vista">${Object.entries(VISTAS).map(([k, v]) => `<option value="${k}" ${vistaDe(f) === k ? "selected" : ""}>${v}</option>`).join("")}</select>` +
         `Al tocar <select class="s-abrir"><option value="app" ${web ? "" : "selected"}>Leer aquí</option><option value="web" ${web ? "selected" : ""}>Abrir la web</option></select>` +
+        (f.url && f.url.startsWith("local:")
+          ? `<a class="btn" href="panel.html#${encodeURIComponent(f.url.slice(6))}">⚙ Configurar IA</a>`
+          : `<a class="btn" href="panel.html?nuevo=1&nombre=${encodeURIComponent(f.nombre)}&url=${encodeURIComponent(f.url || "")}">✨ Usar con IA</a>`) +
         (f.error ? `<span class="err">⚠ ${esc(f.error)}</span>` : "");
       cab.querySelector(".s-vista").onchange = e => { usuario.vistas[f.id] = e.target.value; cambioUsuario(); pintarLista(); };
       cab.querySelector(".s-abrir").onchange = e => { usuario.abrir = usuario.abrir || {};
@@ -532,6 +535,8 @@ async function abrirAjustes() {
     <p class="ayuda">Usa el mismo token que el Panel (acceso a <b>feeds-ia</b> con <i>Contents: Read and write</i>). Se guarda solo en este dispositivo.</p>
     <input id="aj-token" type="password" placeholder="github_pat_…" value="${esc(token)}"><div class="fila2"><button class="btn pri" id="aj-guardar-token">Guardar y actualizar</button></div></div>
     <div class="caja"><h3>Lectura</h3><label class="fila2" style="margin:0"><input type="checkbox" id="aj-pasar" ${marcarAlPasar ? "checked" : ""}> Marcar como leído al pasar de largo un artículo</label></div>
+    <div class="caja"><h3>Feeds con IA</h3><p class="ayuda">Resúmenes, tablas, portadas y agenda: grupos, horarios e instrucciones para la IA.
+      Para pasar un feed normal a la IA, ábrelo y pulsa «✨ Usar con IA».</p><div class="fila2"><a class="btn pri" href="panel.html">Abrir el Panel</a></div></div>
     <div class="caja"><h3>Feeds</h3><div id="aj-feeds" class="ayuda">${token ? "Cargando…" : "Conecta primero el token."}</div></div>`;
   $("#aj-guardar-token").onclick = async () => { token = $("#aj-token").value.trim();
     try { localStorage.setItem("feedsia-token", token); } catch (e) {} toast("Token guardado"); await sincronizar(true); abrirAjustes(); history.back(); };

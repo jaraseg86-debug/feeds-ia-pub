@@ -180,8 +180,24 @@ async function cargar() {
   cfg = jsyaml.load(b64aTexto(f.content));
   cfg.grupos = cfg.grupos || [];
   original = JSON.stringify(cfg);
+  const pedido = decodeURIComponent(location.hash.slice(1));
+  if (pedido && cfg.grupos.some(g => g.id === pedido)) abiertos.add(pedido);
+  const q = new URLSearchParams(location.search);
+  if (q.get("nuevo") && q.get("url")) desdeLector(q.get("nombre") || "Nuevo grupo", q.get("url"));
   pintar();
+  if (pedido) setTimeout(() => { const i = cfg.grupos.findIndex(g => g.id === pedido); const c = document.querySelectorAll("#grupos .caja")[i]; if (c) c.scrollIntoView({behavior: "smooth"}); }, 100);
   ejecuciones();
+}
+function desdeLector(nombre, url) {
+  // Grupo nuevo con el feed que venía del Lector; tipo «filtro» de partida (se puede cambiar abajo)
+  history.replaceState(null, "", location.pathname);
+  if (cfg.grupos.some(g => (g.feeds || []).some(f => f.url === url))) { alert(`«${nombre}» ya está en un grupo con IA.`); return; }
+  let id = slug(nombre) || "grupo", n = 2; const base = id;
+  while (cfg.grupos.some(g => g.id === id)) id = `${base}-${n++}`;
+  cfg.grupos.push({id, titulo: nombre, tipo: "filtro", dias_ventana: 14, resumir: true,
+                   criterio: Object.values(PLANTILLAS.filtro)[0], feeds: [{nombre, url}], horas: [7]});
+  abiertos.add(id);
+  setTimeout(() => { marcarCambios(); const c = [...document.querySelectorAll("#grupos .caja")].pop(); if (c) c.scrollIntoView({behavior: "smooth"}); }, 100);
 }
 
 async function ejecuciones() {
@@ -322,8 +338,14 @@ function editorGrupo(g, i) {
     oninput: e => { const v = e.target.value.split(",").map(s => s.trim()).filter(Boolean); g[clave] = v.length ? v : undefined; cambio(); }});
   const url = `${(cfg.url_base || "").replace(/\/$/, "")}/${g.id}.xml`;
 
+  const selTipo = el("select", {onchange: e => { const nuevo = e.target.value; if (nuevo === g.tipo) return;
+      if (nuevo === "portadas") { g.periodicos = g.periodicos || []; } else { g.feeds = g.feeds || []; }
+      if (nuevo === "filtro") { g.criterio = g.criterio || Object.values(PLANTILLAS.filtro)[0]; } else { g.contexto = g.contexto || Object.values(PLANTILLAS[nuevo])[0]; }
+      g.tipo = nuevo; pintar(); marcarCambios(); }},
+    ...Object.entries(TIPOS).map(([k, v]) => el("option", {value: k, textContent: v, selected: g.tipo === k})));
   const partes = [
     campo("Título", el("input", {value: g.titulo || "", oninput: e => { g.titulo = e.target.value; cambio(); }})),
+    campo("Tipo", selTipo, "Filtro: feed normal con lo que te interesa · Noticias: resumen en entradas o tabla · Eventos: agenda · Portadas: periódicos"),
     el("details", {open: true}, el("summary", {textContent: "Cuándo se actualiza"}), editorCalendario(g, cambio)),
     campo(g.tipo === "filtro" ? "Criterio: qué te interesa y qué no" : "Instrucciones para la IA", el("div", {}, plantillas, el("div", {style: "height:6px"}), texto),
       g.tipo === "filtro" ? "La IA decide artículo a artículo si pasa el filtro." : "Contexto que la IA tiene en cuenta al resumir y clasificar."),

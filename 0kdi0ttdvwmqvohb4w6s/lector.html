@@ -71,6 +71,9 @@ main{max-width:760px;margin:0 auto;padding:4px 10px 90px}
 .ico img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
 .ico.ia{background:none;font-size:.85em}
 .fila .ico{width:16px;height:16px;font-size:10px}
+.desfijar{flex:none;border:0;background:none;color:var(--suave);font-size:.95rem;padding:2px 4px 2px 10px;cursor:pointer}
+.cab-carp{display:flex;align-items:center;gap:6px;margin:14px 0 4px;flex-wrap:wrap}
+.cab-carp .btn{font-size:.75rem;padding:3px 8px}
 .sec{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:12px 4px 2px}
 /* Cajón */
 #velo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:none}
@@ -476,7 +479,7 @@ function tarjeta({a, f}, compacta = false) {
   const meta = `<div class="m">${fijado(a) ? '<span class="fijado-marca">📌 </span>' : ""}${esc(a.sitio || f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
   const img = a.imagen ? `<img src="${esc(a.imagen)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   let html;
-  if (v === "fijado") html = `<div class="it fij"><span>📌</span><span class="t">${icono(f, a)}${esc(a.titulo)}</span><span class="f">${esc(f.nombre)}</span></div>`;
+  if (v === "fijado") html = `<div class="it fij"><span>📌</span><span class="t">${icono(f, a)}${esc(a.titulo)}</span><span class="f">${esc(f.nombre)}</span><button class="desfijar" aria-label="Desfijar" title="Desfijar">✕</button></div>`;
   else if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${icono(f, a)}${esc(a.titulo)}</div>${meta}</div>`;
   else if (v === "imagen") {
     const fotos = imagenesDe(a);
@@ -497,6 +500,8 @@ function tarjeta({a, f}, compacta = false) {
       cont.textContent = `${i + 1}/${puntos.length}`; puntos.forEach((p, k) => p.classList.toggle("on", k === i)); }, {passive: true});
     pista.addEventListener("click", ev => ev.stopPropagation() || abrir(a, f));
   }
+  const df = n.querySelector(".desfijar");
+  if (df) df.onclick = ev => { ev.stopPropagation(); fijar(a, f, false); toast("Desfijado", 1400); pintarTodo(); };
   n.onclick = ev => { if (n._arrastrado) { n._arrastrado = false; return; } if (ev.target.closest("a")) return; abrir(a, f); };
   n._art = a;
   return deslizable(n, a, f, v);
@@ -667,17 +672,80 @@ async function abrirAjustes() {
   try { const f = await gh(`/contents/lector.json?ref=main`); conf = JSON.parse(de64(f.content)); confSha = f.sha; pintarFeedsAjustes(); }
   catch (e) { $("#aj-feeds").textContent = `No se pudo leer la lista de feeds (${e.message}).`; }
 }
+/* ── Gestión de feeds: cada cambio se guarda solo (y se reaplica sobre la última versión si otro la cambió) ── */
+let pendientes = [], relojGuardar = null;
+function aplicar(c, o) {
+  c.archivados = c.archivados || []; c.carpetas = c.carpetas || [];
+  const f = c.feeds.find(x => x.id === o.id);
+  if (o.op === "quitar") c.feeds = c.feeds.filter(x => x.id !== o.id);
+  else if (o.op === "archivar" && f) { c.feeds = c.feeds.filter(x => x !== f);
+    c.archivados = c.archivados.filter(x => x.url !== f.url); c.archivados.unshift({...f, archivado: new Date().toISOString()}); }
+  else if (o.op === "restaurar") { const a = c.archivados.find(x => x.url === o.url); if (!a) return;
+    c.archivados = c.archivados.filter(x => x !== a); const {archivado, ...feed} = a;
+    if (!c.feeds.some(x => x.url === feed.url)) { while (c.feeds.some(x => x.id === feed.id)) feed.id += "-2"; c.feeds.push(feed); }
+    if (!c.carpetas.includes(feed.carpeta)) c.carpetas.push(feed.carpeta); }
+  else if (o.op === "olvidar") c.archivados = c.archivados.filter(x => x.url !== o.url);
+  else if (o.op === "carpeta" && f) { f.carpeta = o.carpeta; if (!c.carpetas.includes(o.carpeta)) c.carpetas.push(o.carpeta); }
+  else if (o.op === "completo" && f) { if (o.valor) f.completo = true; else delete f.completo; }
+  else if (o.op === "anadir") { if (c.feeds.some(x => x.url === o.feed.url)) return; const feed = {...o.feed};
+    while (c.feeds.some(x => x.id === feed.id)) feed.id += "-2"; c.feeds.push(feed); if (!c.carpetas.includes(feed.carpeta)) c.carpetas.push(feed.carpeta); }
+  // carpetas que se han quedado vacías desaparecen
+  c.carpetas = c.carpetas.filter(cp => c.feeds.some(x => x.carpeta === cp));
+}
+function cambiarFeeds(ops) {
+  for (const o of ops) { aplicar(conf, o); pendientes.push(o); }
+  pintarFeedsAjustes(); estadoFeeds("Guardando…");
+  clearTimeout(relojGuardar); relojGuardar = setTimeout(guardarFeeds, 1200);
+}
+function estadoFeeds(t) { const m = $("#aj-msg"); if (m) m.textContent = t; }
+async function guardarFeeds() {
+  if (!pendientes.length) return;
+  const ops = pendientes; pendientes = [];
+  for (let intento = 0; intento < 3; intento++) {
+    try {
+      const f = await gh(`/contents/lector.json?ref=main`); const c = JSON.parse(de64(f.content));
+      ops.forEach(o => aplicar(c, o));
+      const r = await gh("/contents/lector.json", {method: "PUT", body: JSON.stringify({message: "Lector: feeds", branch: "main", sha: f.sha,
+        content: a64(JSON.stringify(c, null, 1))})});
+      conf = c; confSha = r.content.sha;
+      if (!pendientes.length) { pintarFeedsAjustes(); estadoFeeds("✓ Guardado. Se notará en la próxima actualización (unos minutos)."); }
+      return;
+    } catch (e) {
+      if (e.status === 409 && intento < 2) continue;
+      pendientes = ops.concat(pendientes); estadoFeeds(`✗ No se pudo guardar (${e.message}). Se reintentará con el próximo cambio.`); return;
+    }
+  }
+}
+function anadirFeed(nombre, url, carpeta) {
+  if (conf.feeds.some(f => f.url === url)) return null;
+  const id = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "feed";
+  return {op: "anadir", feed: {id, nombre, carpeta, url, vista: "resumen"}};
+}
+const webDe = u => { try { const x = new URL(u); return x.protocol.startsWith("http") ? x.origin : ""; } catch { return ""; } };
 function pintarFeedsAjustes() {
   const c = $("#aj-feeds"), carpetas = [...new Set([...(conf.carpetas || []), ...conf.feeds.map(f => f.carpeta)])];
   const errores = Object.fromEntries(feeds.feeds.map(f => [f.id, f.error]));
-  c.innerHTML = `<p class="ayuda">El aspecto de cada feed lo eliges dentro del propio feed («Ver como»). Aquí se añaden, quitan y ordenan; los cambios llegan en unos minutos.</p>` +
-    carpetas.map(cp => `<div style="margin-top:10px"><b>📁 ${esc(cp)}</b>` + conf.feeds.filter(f => f.carpeta === cp).map(f => `
-      <div class="lfeed" data-id="${esc(f.id)}"><span class="nom" title="${esc(f.url)}">${esc(f.nombre)}${errores[f.id] ? ' <span style="color:#c0392b" title="' + esc(errores[f.id]) + '">⚠</span>' : ""}</span>
-      <label class="ayuda" title="Descargar el artículo completo de la web cuando el feed solo trae un resumen"><input type="checkbox" class="completo" ${f.completo ? "checked" : ""}> completo</label>
-      <select class="carp">${carpetas.map(x => `<option ${x === cp ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
-      <button class="btn quitar" aria-label="Quitar">✕</button></div>`).join("") + "</div>").join("") +
+  const fila = f => {
+    const ia = f.url.startsWith("local:");
+    return `<div class="lfeed" data-id="${esc(f.id)}"><span class="nom" title="${esc(f.url)}">${icono(f)}${esc(f.nombre)}${errores[f.id] ? ' <span style="color:#c0392b" title="' + esc(errores[f.id]) + '">⚠</span>' : ""}</span>` +
+      (ia ? `<a class="btn" href="panel.html#${encodeURIComponent(f.url.slice(6))}">Panel</a>` :
+      `<label class="ayuda" title="Descargar el artículo completo de la web cuando el feed solo trae un resumen"><input type="checkbox" class="completo" ${f.completo ? "checked" : ""}> completo</label>
+      <select class="carp">${carpetas.map(x => `<option ${x === f.carpeta ? "selected" : ""}>${esc(x)}</option>`).join("")}<option value="__nueva">+ Nueva carpeta…</option></select>
+      <button class="btn archivar" title="Archivar: deja de actualizarse, se guarda el enlace">🗄</button><button class="btn quitar" title="Quitar">✕</button>`) + `</div>`;
+  };
+  const arch = conf.archivados || [];
+  c.innerHTML = `<p class="ayuda">Los cambios se guardan solos. 🗄 archiva (deja de actualizarse pero guarda el enlace) · ✕ quita del todo. Los grupos con IA se gestionan en el Panel.</p>
+    <p class="ayuda" id="aj-msg"></p>` +
+    carpetas.map(cp => { const fs = conf.feeds.filter(f => f.carpeta === cp), soloIA = fs.every(f => f.url.startsWith("local:"));
+      return `<div class="carp-aj" data-carpeta="${esc(cp)}"><div class="cab-carp"><b>📁 ${esc(cp)}</b> <span class="ayuda">${fs.length}</span>` +
+        (soloIA ? "" : `<span style="margin-left:auto"></span><button class="btn arch-carp" title="Archivar toda la carpeta">🗄 carpeta</button><button class="btn quitar-carp" title="Quitar toda la carpeta">✕ carpeta</button>`) +
+        `</div>` + fs.map(fila).join("") + `</div>`; }).join("") +
+    (arch.length ? `<details class="caja" style="margin-top:14px"><summary><b>🗄 Archivados (${arch.length})</b></summary>` +
+      arch.map(a => `<div class="lfeed" data-url="${esc(a.url)}"><span class="nom">${icono(a)}${esc(a.nombre)} <span class="ayuda">· ${esc(a.carpeta)}</span></span>` +
+        (webDe(a.url) ? `<a class="btn" href="${esc(webDe(a.url))}" target="_blank" rel="noopener">Web ↗</a>` : "") +
+        `<button class="btn copiar-url" title="Copiar la dirección del feed">⧉</button><button class="btn restaurar">Restaurar</button><button class="btn olvidar" title="Borrar también el enlace">✕</button></div>`).join("") + `</details>` : "") +
     `<div class="caja" style="margin-top:14px"><h3>Añadir feed</h3>
-      <input id="n-url" placeholder="Dirección del feed (https://…)" inputmode="url"><div class="fila2"><input id="n-nombre" placeholder="Nombre" style="flex:1">
+      <input id="n-url" placeholder="Dirección del feed o de la web (https://…)" inputmode="url"><div class="fila2"><input id="n-nombre" placeholder="Nombre" style="flex:1">
       <input id="n-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"><datalist id="l-carpetas">${carpetas.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
       <p class="ayuda">Vale cualquier dirección: un feed, o una web normal (busca su feed y, si no tiene, saca sus titulares).</p>
       <div class="fila2"><button class="btn pri" id="n-anadir">Añadir</button><button class="btn" id="n-opml">Importar OPML</button></div></div>
@@ -685,17 +753,26 @@ function pintarFeedsAjustes() {
       <p class="ayuda">Crea una dirección de correo propia para el boletín. Te la doy aquí abajo en un par de minutos: suscríbete con ella y lo que llegue aparecerá en el Lector.</p>
       <div class="fila2"><input id="b-nombre" placeholder="Nombre (p. ej. Solaris)" style="flex:1"><input id="b-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"></div>
       <div class="fila2"><button class="btn pri" id="b-crear">Crear dirección</button></div></div>
-    <div class="caja"><h3>Últimos envíos</h3><div id="registro" class="ayuda">Cargando…</div></div>
-    <div class="fila2"><button class="btn pri" id="aj-guardar-feeds" disabled>Guardar cambios de feeds</button><span class="ayuda" id="aj-msg"></span></div>`;
-  const cambio = () => { $("#aj-guardar-feeds").disabled = false; $("#aj-msg").textContent = "Hay cambios sin guardar"; };
-  c.querySelectorAll(".lfeed").forEach(n => { const f = conf.feeds.find(x => x.id === n.dataset.id);
-    n.querySelector(".completo").onchange = e => { f.completo = e.target.checked || undefined; cambio(); };
-    n.querySelector(".carp").onchange = e => { f.carpeta = e.target.value; cambio(); pintarFeedsAjustes(); cambio(); };
-    n.querySelector(".quitar").onclick = () => { if (confirm(`¿Quitar «${f.nombre}»?`)) { conf.feeds = conf.feeds.filter(x => x !== f); pintarFeedsAjustes(); cambio(); } }; });
+    <div class="caja"><h3>Últimos envíos</h3><div id="registro" class="ayuda">Cargando…</div></div>`;
+  c.querySelectorAll(".lfeed[data-id]").forEach(n => { const f = conf.feeds.find(x => x.id === n.dataset.id); if (!f || f.url.startsWith("local:")) return;
+    n.querySelector(".completo").onchange = e => cambiarFeeds([{op: "completo", id: f.id, valor: e.target.checked}]);
+    n.querySelector(".carp").onchange = e => { let v = e.target.value;
+      if (v === "__nueva") { v = (prompt("Nombre de la carpeta nueva") || "").trim(); if (!v) return pintarFeedsAjustes(); }
+      cambiarFeeds([{op: "carpeta", id: f.id, carpeta: v}]); };
+    n.querySelector(".archivar").onclick = () => { cambiarFeeds([{op: "archivar", id: f.id}]); toast(`🗄 «${f.nombre}» archivado`); };
+    n.querySelector(".quitar").onclick = () => { if (confirm(`¿Quitar «${f.nombre}» del todo? (Si solo quieres que deje de actualizarse, usa 🗄 Archivar)`)) cambiarFeeds([{op: "quitar", id: f.id}]); }; });
+  c.querySelectorAll(".carp-aj").forEach(n => { const cp = n.dataset.carpeta, ids = conf.feeds.filter(f => f.carpeta === cp && !f.url.startsWith("local:")).map(f => f.id);
+    const a = n.querySelector(".arch-carp"), q = n.querySelector(".quitar-carp");
+    if (a) a.onclick = () => { if (confirm(`¿Archivar los ${ids.length} feeds de «${cp}»? Dejarán de actualizarse, pero guardo sus enlaces.`)) cambiarFeeds(ids.map(id => ({op: "archivar", id}))); };
+    if (q) q.onclick = () => { if (confirm(`¿Quitar del todo los ${ids.length} feeds de «${cp}»?`)) cambiarFeeds(ids.map(id => ({op: "quitar", id}))); }; });
+  c.querySelectorAll(".lfeed[data-url]").forEach(n => { const url = n.dataset.url;
+    n.querySelector(".restaurar").onclick = () => { cambiarFeeds([{op: "restaurar", url}]); toast("Restaurado: vuelve a actualizarse"); };
+    n.querySelector(".olvidar").onclick = () => { if (confirm("¿Borrar también el enlace guardado?")) cambiarFeeds([{op: "olvidar", url}]); };
+    n.querySelector(".copiar-url").onclick = () => navigator.clipboard.writeText(url).then(() => toast("Dirección copiada")); });
   $("#n-anadir").onclick = () => { const url = $("#n-url").value.trim(); if (!/^https?:\/\//.test(url)) return toast("Escribe una dirección que empiece por http");
-    anadirFeed($("#n-nombre").value.trim() || new URL(url).hostname, url, $("#n-carpeta").value.trim() || "General"); pintarFeedsAjustes(); cambio(); };
+    const o = anadirFeed($("#n-nombre").value.trim() || new URL(url).hostname, url, $("#n-carpeta").value.trim() || "General");
+    if (!o) return toast("Ese feed ya está"); cambiarFeeds([o]); toast("Añadido"); };
   $("#n-opml").onclick = () => { $("#f-opml").value = ""; $("#f-opml").click(); };
-  $("#aj-guardar-feeds").onclick = guardarFeeds;
   $("#b-crear").onclick = async () => { const nombre = $("#b-nombre").value.trim(); if (!nombre) return toast("Pon un nombre al boletín");
     try { await enviarBandeja({tipo: "boletin", nombre, carpeta: $("#b-carpeta").value.trim() || "Boletines"});
       toast("Creando la dirección… vuelve aquí en 1-2 minutos"); $("#b-nombre").value = ""; setTimeout(pintarRegistro, 90000); }
@@ -713,29 +790,14 @@ async function pintarRegistro() {
     c.querySelectorAll(".copiar").forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.c).then(() => toast("Dirección copiada")));
   } catch (e) { c.textContent = e.status === 404 ? "Nada todavía." : `No se pudo cargar (${e.message}).`; }
 }
-function anadirFeed(nombre, url, carpeta) {
-  if (conf.feeds.some(f => f.url === url)) return false;
-  let id = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "feed", n = 2; const base = id;
-  while (conf.feeds.some(f => f.id === id)) id = `${base}-${n++}`;
-  conf.feeds.push({id, nombre, carpeta, url, vista: "resumen"});
-  if (!conf.carpetas.includes(carpeta)) conf.carpetas.push(carpeta);
-  return true;
-}
 $("#f-opml").onchange = async e => {
   const fich = e.target.files[0]; if (!fich) return;
-  const doc = new DOMParser().parseFromString(await fich.text(), "text/xml"); let n = 0;
+  const doc = new DOMParser().parseFromString(await fich.text(), "text/xml"); let n = 0; const ops = [];
   doc.querySelectorAll("outline[xmlUrl]").forEach(o => { const carpeta = o.parentElement.getAttribute("title") || o.parentElement.getAttribute("text") || "Importados";
-    if (anadirFeed(o.getAttribute("title") || o.getAttribute("text") || "Feed", o.getAttribute("xmlUrl"), carpeta)) n++; });
-  pintarFeedsAjustes(); if (n) { $("#aj-guardar-feeds").disabled = false; $("#aj-msg").textContent = `${n} feeds nuevos sin guardar`; } else toast("No había feeds nuevos en el archivo");
+    const op = anadirFeed(o.getAttribute("title") || o.getAttribute("text") || "Feed", o.getAttribute("xmlUrl"), carpeta);
+    if (op) { ops.push(op); aplicar(conf, op); n++; } });
+  if (n) { pendientes.push(...ops); pintarFeedsAjustes(); estadoFeeds(`${n} feeds nuevos · guardando…`); guardarFeeds(); } else toast("No había feeds nuevos en el archivo");
 };
-async function guardarFeeds() {
-  $("#aj-guardar-feeds").disabled = true; $("#aj-msg").textContent = "Guardando…";
-  try {
-    const r = await gh("/contents/lector.json", {method: "PUT", body: JSON.stringify({message: "Lector: feeds", branch: "main", sha: confSha,
-      content: a64(JSON.stringify(conf, null, 1))})});
-    confSha = r.content.sha; $("#aj-msg").textContent = "Guardado. Los artículos nuevos llegarán en unos minutos.";
-  } catch (e) { $("#aj-msg").textContent = e.status === 409 ? "Alguien cambió la lista: vuelve a abrir Ajustes." : `No se pudo guardar (${e.message}).`; $("#aj-guardar-feeds").disabled = false; }
-}
 $("#b-ajustes").onclick = abrirAjustes;
 $("#b-cerrar-aj").onclick = () => history.back();
 

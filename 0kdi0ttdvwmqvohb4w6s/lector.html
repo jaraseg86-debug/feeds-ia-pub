@@ -101,6 +101,12 @@ input[type=checkbox]{width:auto}
 .lfeed select{width:auto;padding:4px 6px;font-size:.85rem}
 .ayuda{font-size:.82rem;color:var(--suave)}
 .pie-lista{display:flex;justify-content:center;gap:10px;margin:18px 0}
+#hoja{position:fixed;left:0;right:0;bottom:0;z-index:55;background:var(--papel);border-radius:16px 16px 0 0;padding:14px 16px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -6px 24px rgba(0,0,0,.25);transform:translateY(110%);transition:transform .2s;max-width:720px;margin:0 auto}
+#hoja.abierta{transform:none}
+#hoja textarea{width:100%;font:inherit;color:inherit;background:var(--fondo);border:1px solid var(--borde);border-radius:8px;padding:8px;min-height:70px}
+#hoja .dest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+#hoja .dest button{border:1px solid var(--borde);border-radius:10px;padding:10px 4px;font-size:.85rem;background:var(--fondo)}
+#hoja .dest button span{display:block;font-size:1.4rem}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:20px;font-size:.88rem;z-index:60;display:none;max-width:90vw}
 .cab-vista{display:flex;gap:8px;align-items:center;margin:6px 2px 2px;font-size:.85rem;color:var(--suave)}
 .cab-vista select{width:auto;padding:4px 6px;font-size:.85rem}
@@ -126,6 +132,7 @@ input[type=checkbox]{width:auto}
   <div class="acciones">
     <a id="a-orig" target="_blank" rel="noopener"><span class="i">↗</span>Original</a>
     <button id="a-noleido"><span class="i">◌</span>No leído</button>
+    <button id="a-guardar"><span class="i">⭐</span>Guardar</button>
     <button id="a-fijar"><span class="i">📌</span>Fijar</button>
     <button id="a-compartir"><span class="i">⤴</span>Compartir</button>
   </div>
@@ -136,6 +143,16 @@ input[type=checkbox]{width:auto}
   <div style="max-width:720px;margin:0 auto;padding:6px 12px 60px" id="ajustes"></div>
 </section>
 
+<div id="hoja" role="dialog" aria-label="Guardar artículo">
+  <b id="hoja-tit">Guardar</b>
+  <textarea id="hoja-nota" placeholder="Nota (opcional): por qué lo guardas, para qué lo usarás…"></textarea>
+  <div class="dest">
+    <button data-tipo="obsidian"><span>🪨</span>Obsidian</button>
+    <button data-tipo="biblioteca"><span>📚</span>Librito</button>
+    <button data-tipo="escuchar"><span>🎧</span>Escuchar</button>
+  </div>
+  <div class="fila2" style="justify-content:flex-end"><button class="btn" id="hoja-cancelar">Cancelar</button></div>
+</div>
 <div id="toast"></div>
 <input id="f-opml" type="file" accept=".xml,.opml,text/xml" hidden>
 
@@ -169,7 +186,7 @@ const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (let i
 /* ── Estado ── */
 let feeds = {actualizado: "", carpetas: [], feeds: []};
 const articulos = new Map();            // feedId → [art]
-let usuario = {leidos: {}, vistas: {}, fijados: {}, abrir: {}}, usuarioSha = null, usuarioSucio = false;
+let usuario = {leidos: {}, vistas: {}, fijados: {}, abrir: {}, guardados: {}}, usuarioSha = null, usuarioSucio = false;
 let vista = {tipo: "todo", id: null};
 let soloNoLeidos = true, marcarAlPasar = true;
 try { const p = JSON.parse(localStorage.getItem("lector-prefs") || "{}"); soloNoLeidos = p.soloNoLeidos ?? true; marcarAlPasar = p.marcarAlPasar ?? true; vista = p.vista || vista; } catch (e) {}
@@ -219,7 +236,8 @@ async function cargarUsuario() {
     const remoto = JSON.parse(de64(f.content));
     usuario = {leidos: {...(remoto.leidos || {}), ...usuario.leidos}, vistas: {...(remoto.vistas || {}), ...(usuarioSucio ? usuario.vistas : {})},
                fijados: usuarioSucio ? (usuario.fijados || {}) : (remoto.fijados || {}),
-               abrir: {...(remoto.abrir || {}), ...(usuarioSucio ? usuario.abrir || {} : {})}};
+               abrir: {...(remoto.abrir || {}), ...(usuarioSucio ? usuario.abrir || {} : {})},
+               guardados: {...(remoto.guardados || {}), ...(usuario.guardados || {})}};
     usuarioSha = f.sha;
     await idb.set("usuario", {datos: usuario, sha: usuarioSha, sucio: usuarioSucio});
     if (usuarioSucio) subirUsuario();
@@ -302,7 +320,8 @@ function imagenesDe(a) {
   const fotos = [];
   const anadir = u => { if (u && /^https?:/.test(u) && !fotos.includes(u)) fotos.push(u); };
   anadir(a.imagen);
-  if (a.html) { const t = document.createElement("template"); t.innerHTML = a.html; t.content.querySelectorAll("img").forEach(i => anadir(i.getAttribute("src"))); }
+  (a.imagenes || []).forEach(anadir);
+  if (a.html && !(a.imagenes || []).length) { const t = document.createElement("template"); t.innerHTML = a.html; t.content.querySelectorAll("img").forEach(i => anadir(i.getAttribute("src"))); }
   return fotos.slice(0, 20);
 }
 function idsDeVista() {
@@ -323,7 +342,7 @@ function fijadosDeVista() {
 }
 function articulosDeVista() {
   let ids;
-  if (vista.tipo === "fijados") return [];
+  if (vista.tipo === "fijados" || vista.tipo === "guardados") return [];
   if (vista.tipo === "feed") ids = [vista.id];
   else if (vista.tipo === "carpeta") ids = feeds.feeds.filter(f => f.carpeta === vista.id).map(f => f.id);
   else ids = feeds.feeds.map(f => f.id);
@@ -340,6 +359,7 @@ function pintarCajon() {
   const fila = (txt, n, clases, tipo, id) => `<div class="fila ${clases} ${vista.tipo === tipo && vista.id === id ? "sel" : ""}" data-tipo="${tipo}" data-id="${esc(id ?? "")}">${txt}<span class="n">${n || ""}</span></div>`;
   partes.push(fila("📰 Todo", noLeidosDe(feeds.feeds.map(f => f.id)), "carp", "todo", null));
   partes.push(fila("📌 Fijados", Object.keys(usuario.fijados || {}).length, "carp", "fijados", null));
+  partes.push(fila("⭐ Guardados", Object.keys(usuario.guardados || {}).length, "carp", "guardados", null));
   const carpetas = [...new Set([...(feeds.carpetas || []), ...feeds.feeds.map(f => f.carpeta)])].filter(Boolean);
   partes.push("<h2>Carpetas</h2>");
   for (const cp of carpetas) {
@@ -354,7 +374,7 @@ function pintarCajon() {
 let lista = [], mostrados = 0;
 const PAGINA = 40;
 function pintarLista() {
-  const titulo = vista.tipo === "todo" ? "Todo" : vista.tipo === "fijados" ? "📌 Fijados" : vista.tipo === "carpeta" ? vista.id : (feedPorId(vista.id) || {}).nombre || "Lector";
+  const titulo = vista.tipo === "todo" ? "Todo" : vista.tipo === "fijados" ? "📌 Fijados" : vista.tipo === "guardados" ? "⭐ Guardados" : vista.tipo === "carpeta" ? vista.id : (feedPorId(vista.id) || {}).nombre || "Lector";
   $("#titulo").textContent = titulo;
   $("#b-noleidos").textContent = soloNoLeidos ? "◉" : "○";
   lista = articulosDeVista().filter(x => !soloNoLeidos || !leido(x.a) || x.a._fijado);
@@ -378,6 +398,18 @@ function pintarLista() {
         cambioUsuario(); toast(e.target.value === "web" ? "Este feed se abrirá en la web" : "Este feed se leerá aquí"); };
       m.append(cab);
     }
+  }
+  if (vista.tipo === "guardados") {
+    const g = Object.entries(usuario.guardados || {}).sort((x, y) => (y[1].guardado > x[1].guardado ? 1 : -1));
+    if (!g.length) { m.insertAdjacentHTML("beforeend", `<p class="vacio">Aún no has guardado nada. Dentro de un artículo, pulsa ⭐ Guardar.</p>`); return; }
+    const ICON = {obsidian: "🪨", biblioteca: "📚", escuchar: "🎧"};
+    for (const [id, c] of g) {
+      const f = feedPorId(c.feed) || {id: c.feed, nombre: c.sitio || "Guardado", vista: "resumen"};
+      const a = (articulos.get(c.feed) || []).find(x => x.id === id) || {id, ...c, html: ""};
+      const w = tarjeta({a, f}); w.querySelector(".m").insertAdjacentText("afterbegin", (c.destinos || []).map(d => ICON[d] || "").join("") + " ");
+      m.append(w);
+    }
+    return;
   }
   const fij = fijadosDeVista();
   if (fij.length) {
@@ -506,6 +538,31 @@ function cerrarArt() { $("#p-art").classList.remove("abierta"); actual = null; }
 $("#b-volver").onclick = () => history.back();
 $("#a-noleido").onclick = () => { if (!actual) return; marcar(actual.a, false); actual.a._fijado = true; toast("Marcado como no leído");
   document.querySelectorAll(".it").forEach(n => { if (n._art === actual.a) n.classList.remove("leido"); }); actualizarContadores(); };
+/* ── Guardar (Obsidian / librito / escuchar) → bandeja del repositorio ── */
+async function enviarBandeja(peticion) {
+  const nombre = `bandeja/${new Date().toISOString().replace(/[:.]/g, "-")}-${Math.random().toString(36).slice(2, 7)}.json`;
+  await gh(`/contents/${nombre}`, {method: "PUT", body: JSON.stringify({message: `Bandeja: ${peticion.tipo}`, branch: "main", content: a64(JSON.stringify(peticion))})});
+}
+$("#a-guardar").onclick = () => { if (!actual) return; $("#hoja-tit").textContent = "Guardar «" + actual.a.titulo.slice(0, 60) + "»";
+  $("#hoja-nota").value = ""; $("#hoja").classList.add("abierta"); };
+$("#hoja-cancelar").onclick = () => $("#hoja").classList.remove("abierta");
+$("#hoja").querySelectorAll(".dest button").forEach(b => b.onclick = async () => {
+  if (!actual) return;
+  const {a, f} = actual, tipo = b.dataset.tipo;
+  if (!a.enlace && tipo !== "obsidian") return toast("Este artículo no tiene enlace a la web");
+  b.disabled = true;
+  try {
+    await enviarBandeja({tipo, id: a.id, titulo: a.titulo, url: a.enlace, sitio: f.nombre, fecha: (a.fecha || "").slice(0, 10),
+      nota: $("#hoja-nota").value.trim(), html_limpio: a.html || "", etiquetas: [f.carpeta].filter(Boolean)});
+    usuario.guardados = usuario.guardados || {};
+    const g = usuario.guardados[a.id] || {feed: f.id, titulo: a.titulo, enlace: a.enlace, fecha: a.fecha, imagen: a.imagen, resumen: a.resumen, sitio: f.nombre, destinos: []};
+    g.destinos = [...new Set([...(g.destinos || []), tipo])]; g.guardado = new Date().toISOString();
+    usuario.guardados[a.id] = g; cambioUsuario();
+    $("#hoja").classList.remove("abierta");
+    toast({obsidian: "🪨 Enviado a Obsidian (en 1-2 min)", biblioteca: "📚 Enviado a la Biblioteca", escuchar: "🎧 Enviado a la cola de escucha"}[tipo]);
+  } catch (e) { toast(e.status === 403 || e.status === 404 ? "El token no puede escribir en el repositorio" : `No se pudo enviar (${e.message})`); }
+  finally { b.disabled = false; }
+});
 $("#a-fijar").onclick = () => { if (!actual) return; const ahora = !fijado(actual.a); fijar(actual.a, actual.f, ahora);
   $("#a-fijar").innerHTML = `<span class="i">📌</span>${ahora ? "Desfijar" : "Fijar"}`; toast(ahora ? "📌 Fijado: siempre arriba" : "Desfijado"); pintarTodo(); };
 $("#a-compartir").onclick = async () => { if (!actual) return; const d = {title: actual.a.titulo, url: actual.a.enlace};
@@ -557,7 +614,13 @@ function pintarFeedsAjustes() {
     `<div class="caja" style="margin-top:14px"><h3>Añadir feed</h3>
       <input id="n-url" placeholder="Dirección del feed (https://…)" inputmode="url"><div class="fila2"><input id="n-nombre" placeholder="Nombre" style="flex:1">
       <input id="n-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"><datalist id="l-carpetas">${carpetas.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      <p class="ayuda">Vale cualquier dirección: un feed, o una web normal (busca su feed y, si no tiene, saca sus titulares).</p>
       <div class="fila2"><button class="btn pri" id="n-anadir">Añadir</button><button class="btn" id="n-opml">Importar OPML</button></div></div>
+    <div class="caja"><h3>Añadir boletín por correo (Substack y similares)</h3>
+      <p class="ayuda">Crea una dirección de correo propia para el boletín. Te la doy aquí abajo en un par de minutos: suscríbete con ella y lo que llegue aparecerá en el Lector.</p>
+      <div class="fila2"><input id="b-nombre" placeholder="Nombre (p. ej. Solaris)" style="flex:1"><input id="b-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"></div>
+      <div class="fila2"><button class="btn pri" id="b-crear">Crear dirección</button></div></div>
+    <div class="caja"><h3>Últimos envíos</h3><div id="registro" class="ayuda">Cargando…</div></div>
     <div class="fila2"><button class="btn pri" id="aj-guardar-feeds" disabled>Guardar cambios de feeds</button><span class="ayuda" id="aj-msg"></span></div>`;
   const cambio = () => { $("#aj-guardar-feeds").disabled = false; $("#aj-msg").textContent = "Hay cambios sin guardar"; };
   c.querySelectorAll(".lfeed").forEach(n => { const f = conf.feeds.find(x => x.id === n.dataset.id);
@@ -568,6 +631,22 @@ function pintarFeedsAjustes() {
     anadirFeed($("#n-nombre").value.trim() || new URL(url).hostname, url, $("#n-carpeta").value.trim() || "General"); pintarFeedsAjustes(); cambio(); };
   $("#n-opml").onclick = () => { $("#f-opml").value = ""; $("#f-opml").click(); };
   $("#aj-guardar-feeds").onclick = guardarFeeds;
+  $("#b-crear").onclick = async () => { const nombre = $("#b-nombre").value.trim(); if (!nombre) return toast("Pon un nombre al boletín");
+    try { await enviarBandeja({tipo: "boletin", nombre, carpeta: $("#b-carpeta").value.trim() || "Boletines"});
+      toast("Creando la dirección… vuelve aquí en 1-2 minutos"); $("#b-nombre").value = ""; setTimeout(pintarRegistro, 90000); }
+    catch (e) { toast(`No se pudo (${e.message})`); } };
+  pintarRegistro();
+}
+async function pintarRegistro() {
+  const c = $("#registro"); if (!c) return;
+  try {
+    const f = await gh(`/contents/data/bandeja.json?ref=main`); const r = JSON.parse(de64(f.content));
+    const ICON = {obsidian: "🪨", biblioteca: "📚", escuchar: "🎧", boletin: "✉️"};
+    c.innerHTML = r.slice(0, 12).map(x => `<div style="padding:6px 0;border-bottom:1px solid var(--borde)">${ICON[x.tipo] || ""} <b>${esc(x.titulo)}</b> ${x.ok ? "✓" : "✗"}<br>${esc(x.mensaje)}` +
+      (x.correo ? `<div class="fila2"><code>${esc(x.correo)}</code><button class="btn copiar" data-c="${esc(x.correo)}">Copiar</button></div>` : "") +
+      (x.drive ? ` <a href="${esc(x.drive)}" target="_blank" rel="noopener">Ver en Drive</a>` : "") + `</div>`).join("") || "Nada todavía.";
+    c.querySelectorAll(".copiar").forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.c).then(() => toast("Dirección copiada")));
+  } catch (e) { c.textContent = e.status === 404 ? "Nada todavía." : `No se pudo cargar (${e.message}).`; }
 }
 function anadirFeed(nombre, url, carpeta) {
   if (conf.feeds.some(f => f.url === url)) return false;

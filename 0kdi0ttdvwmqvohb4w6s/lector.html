@@ -758,6 +758,13 @@ function pintarFeedsAjustes() {
       <input id="n-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"><datalist id="l-carpetas">${carpetas.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
       <p class="ayuda">Vale cualquier dirección: un feed, o una web normal (busca su feed y, si no tiene, saca sus titulares).</p>
       <div class="fila2"><button class="btn pri" id="n-anadir">Añadir</button><button class="btn" id="n-opml">Importar OPML</button></div></div>
+    ${(() => { const pend = conf.feeds.filter(f => f.correo && !(articulos.get(f.id) || []).length);
+      if (!pend.length) return "";
+      return `<div class="caja"><h3>✉️ Boletines por suscribir (${pend.length})</h3>
+        <p class="ayuda">Para cada uno: «Copiar» la dirección, «Abrir» la página, pegarla en «Subscribe». Si llega un correo de confirmación, aparecerá en ese feed: ábrelo y confirma. Desaparecen de aquí cuando llega el primer boletín.</p>` +
+        pend.map(f => { const web = f.antes ? f.antes.replace(/\/feed\/?$/, "").replace(/\/$/, "") + "/subscribe" : "";
+          return `<div class="lfeed"><span class="nom">${icono({...f, icono: f.antes ? webDe(f.antes) + "/favicon.ico" : ""})}${esc(f.nombre)}</span>` +
+            `<button class="btn copiar-correo" data-c="${esc(f.correo)}">Copiar</button>` + (web ? `<a class="btn pri" href="${esc(web)}" target="_blank" rel="noopener">Abrir ↗</a>` : "") + `</div>`; }).join("") + `</div>`; })()}
     <div class="caja"><h3>Añadir boletín por correo (Substack y similares)</h3>
       <p class="ayuda">Crea una dirección de correo propia para el boletín. Te la doy aquí abajo en un par de minutos: suscríbete con ella y lo que llegue aparecerá en el Lector.</p>
       <div class="fila2"><input id="b-nombre" placeholder="Nombre (p. ej. Solaris)" style="flex:1"><input id="b-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"></div>
@@ -778,6 +785,9 @@ function pintarFeedsAjustes() {
     n.querySelector(".restaurar").onclick = () => { cambiarFeeds([{op: "restaurar", url}]); toast("Restaurado: vuelve a actualizarse"); };
     n.querySelector(".olvidar").onclick = () => { if (confirm("¿Borrar también el enlace guardado?")) cambiarFeeds([{op: "olvidar", url}]); };
     n.querySelector(".copiar-url").onclick = () => navigator.clipboard.writeText(url).then(() => toast("Dirección copiada")); });
+  c.querySelectorAll(".copiar-correo").forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.c)
+    .then(() => { b.textContent = "✓ Copiada"; toast("Dirección copiada: pégala en «Subscribe»"); })
+    .catch(() => prompt("Copia esta dirección:", b.dataset.c)));
   $("#n-anadir").onclick = () => { const url = $("#n-url").value.trim(); if (!/^https?:\/\//.test(url)) return toast("Escribe una dirección que empiece por http");
     const o = anadirFeed($("#n-nombre").value.trim() || new URL(url).hostname, url, $("#n-carpeta").value.trim() || "General");
     if (!o) return toast("Ese feed ya está"); cambiarFeeds([o]); toast("Añadido"); };

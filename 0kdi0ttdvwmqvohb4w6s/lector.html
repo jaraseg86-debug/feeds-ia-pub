@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f2a33">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest-lector.webmanifest">
+<link rel="icon" href="icono-lector-192.png">
+<title>Lector</title>
+<style>
+:root{--fondo:#f7f5f0;--papel:#fff;--texto:#1d2125;--suave:#6c7178;--borde:#e4e0d8;--acento:#2f6f8f;--acento-claro:#e2eef4;--leido:#9aa0a6;--cab:#1f2a33}
+@media (prefers-color-scheme:dark){:root{--fondo:#121416;--papel:#1b1e21;--texto:#e7e5e0;--suave:#9aa0a6;--borde:#2c3035;--acento:#7cc0de;--acento-claro:#1c3340;--leido:#6c7178;--cab:#0d1114}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--fondo);color:var(--texto);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:var(--acento)}
+header{position:sticky;top:0;z-index:20;background:var(--cab);color:#fff;display:flex;align-items:center;gap:4px;padding:calc(6px + env(safe-area-inset-top)) 6px 6px}
+header h1{font-size:1.05rem;font-weight:600;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{width:42px;height:42px;border-radius:50%;font-size:1.25rem;color:#fff}
+header button:active{background:rgba(255,255,255,.12)}
+#estado{font-size:.75rem;color:var(--suave);padding:6px 14px 0;min-height:1.3em}
+main{max-width:760px;margin:0 auto;padding:4px 10px 90px}
+.vacio{color:var(--suave);text-align:center;padding:40px 10px}
+/* Tarjetas */
+.it{background:var(--papel);border:1px solid var(--borde);border-radius:12px;margin:8px 0;overflow:hidden;cursor:pointer}
+.it .m{font-size:.78rem;color:var(--suave);margin-top:3px}
+.it .t{font-weight:600;line-height:1.3}
+.it.leido .t{color:var(--leido);font-weight:500}
+.tit{padding:9px 12px;border-radius:10px;margin:5px 0}
+.res{display:flex;gap:10px;padding:10px 12px}
+.res .txt{flex:1;min-width:0}
+.res .r{font-size:.88rem;color:var(--suave);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px}
+.res img{width:86px;height:86px;object-fit:cover;border-radius:8px;flex:none;background:var(--borde)}
+.img img.grande{width:100%;max-height:75vh;object-fit:contain;display:block;background:#000}
+.img .pie{padding:8px 12px}
+.txtc{padding:12px 14px}
+.txtc .cuerpo{max-height:440px;overflow:hidden;position:relative;margin-top:8px;font-size:.97rem}
+.txtc .cuerpo::after{content:"";position:absolute;left:0;right:0;bottom:0;height:70px;background:linear-gradient(transparent,var(--papel))}
+.txtc .mas{color:var(--acento);font-size:.88rem;margin-top:6px}
+.cuerpo img{max-width:100%;height:auto;border-radius:6px}
+.cuerpo figure{margin:10px 0}
+.cuerpo blockquote{margin:8px 0 8px 10px;padding-left:10px;border-left:3px solid var(--borde);color:var(--suave)}
+.cuerpo table{display:block;overflow-x:auto;max-width:100%;border-collapse:collapse;font-size:.88rem}
+.cuerpo td,.cuerpo th{border-bottom:1px solid var(--borde);padding:4px 6px;vertical-align:top}
+/* Cajón */
+#velo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:none}
+#cajon{position:fixed;top:0;bottom:0;left:0;width:min(86vw,340px);background:var(--papel);z-index:31;transform:translateX(-105%);transition:transform .2s;overflow-y:auto;padding:calc(10px + env(safe-area-inset-top)) 0 30px}
+body.cajon #velo{display:block} body.cajon #cajon{transform:none}
+#cajon .fila{display:flex;align-items:center;gap:8px;padding:9px 16px;cursor:pointer}
+#cajon .fila:active,#cajon .fila.sel{background:var(--acento-claro)}
+#cajon .fila .n{margin-left:auto;font-size:.8rem;color:var(--suave)}
+#cajon .carp{font-weight:600}
+#cajon .feed{padding-left:34px;font-size:.93rem}
+#cajon .err{color:#c0392b;font-size:.75rem}
+#cajon h2{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:14px 16px 4px}
+/* Pantallas completas */
+.pantalla{position:fixed;inset:0;background:var(--fondo);z-index:40;overflow-y:auto;display:none}
+.pantalla.abierta{display:block}
+.pantalla header{background:var(--cab)}
+#art{max-width:720px;margin:0 auto;padding:14px 16px 100px}
+#art h2{font-size:1.45rem;line-height:1.25;margin:4px 0 6px}
+#art .m{color:var(--suave);font-size:.85rem;margin-bottom:12px}
+#art .cuerpo{font-size:1.06rem;line-height:1.65}
+#art .portada{width:100%;border-radius:10px;margin-bottom:10px}
+.acciones{position:fixed;left:0;right:0;bottom:0;background:var(--papel);border-top:1px solid var(--borde);display:flex;justify-content:space-around;padding:6px 0 calc(6px + env(safe-area-inset-bottom));z-index:41}
+.acciones button,.acciones a{display:flex;flex-direction:column;align-items:center;font-size:.72rem;color:var(--texto);text-decoration:none;gap:2px;min-width:64px}
+.acciones span.i{font-size:1.25rem}
+/* Ajustes */
+.caja{background:var(--papel);border:1px solid var(--borde);border-radius:12px;padding:14px;margin:10px 0}
+.caja h3{margin:0 0 8px;font-size:1rem}
+input,select{width:100%;font:inherit;color:inherit;background:var(--fondo);border:1px solid var(--borde);border-radius:8px;padding:8px 10px}
+input[type=checkbox]{width:auto}
+.btn{border:1px solid var(--borde);border-radius:8px;padding:7px 12px;background:var(--papel)}
+.btn.pri{background:var(--acento);border-color:var(--acento);color:#fff}
+.fila2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.lfeed{display:flex;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--borde);font-size:.92rem}
+.lfeed .nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lfeed select{width:auto;padding:4px 6px;font-size:.85rem}
+.ayuda{font-size:.82rem;color:var(--suave)}
+.pie-lista{display:flex;justify-content:center;gap:10px;margin:18px 0}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:9px 16px;border-radius:20px;font-size:.88rem;z-index:60;display:none;max-width:90vw}
+.cab-vista{display:flex;gap:8px;align-items:center;margin:6px 2px 2px;font-size:.85rem;color:var(--suave)}
+.cab-vista select{width:auto;padding:4px 6px;font-size:.85rem}
+</style>
+</head>
+<body>
+<header>
+  <button id="b-menu" aria-label="Carpetas y feeds">☰</button>
+  <h1 id="titulo">Lector</h1>
+  <button id="b-noleidos" aria-label="Mostrar solo sin leer" title="Solo sin leer">◉</button>
+  <button id="b-sync" aria-label="Actualizar">⟳</button>
+  <button id="b-ajustes" aria-label="Ajustes">⚙</button>
+</header>
+<div id="estado"></div>
+<main id="lista"><p class="vacio">Cargando…</p></main>
+
+<div id="velo"></div>
+<nav id="cajon" aria-label="Carpetas y feeds"></nav>
+
+<section id="p-art" class="pantalla" aria-label="Artículo">
+  <header><button id="b-volver" aria-label="Volver">←</button><h1 id="art-feed"></h1></header>
+  <article id="art"></article>
+  <div class="acciones">
+    <a id="a-orig" target="_blank" rel="noopener"><span class="i">↗</span>Original</a>
+    <button id="a-noleido"><span class="i">◌</span>No leído</button>
+    <button id="a-compartir"><span class="i">⤴</span>Compartir</button>
+  </div>
+</section>
+
+<section id="p-ajustes" class="pantalla" aria-label="Ajustes">
+  <header><button id="b-cerrar-aj" aria-label="Volver">←</button><h1>Ajustes</h1></header>
+  <div style="max-width:720px;margin:0 auto;padding:6px 12px 60px" id="ajustes"></div>
+</section>
+
+<div id="toast"></div>
+<input id="f-opml" type="file" accept=".xml,.opml,text/xml" hidden>
+
+<script>
+const REPO = "jaraseg86-debug/feeds-ia", RAMA_DATOS = "lector-datos", RAMA_USUARIO = "lector-usuario";
+const VISTAS = {titulares: "Solo titulares", resumen: "Resumen con miniatura", imagen: "Imagen grande", texto: "Texto casi completo"};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+let token = ""; try { token = localStorage.getItem("feedsia-token") || ""; } catch (e) {}
+
+/* ── Almacén local (IndexedDB) ── */
+const idb = (() => {
+  let dbp;
+  const db = () => dbp || (dbp = new Promise((ok, mal) => { const r = indexedDB.open("lector", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); }));
+  const tx = async (modo, f) => { const d = await db(); return new Promise((ok, mal) => { const t = d.transaction("kv", modo); const r = f(t.objectStore("kv")); t.oncomplete = () => ok(r && r.result); t.onerror = () => mal(t.error); }); };
+  return {get: k => tx("readonly", s => s.get(k)), set: (k, v) => tx("readwrite", s => s.put(v, k)), del: k => tx("readwrite", s => s.delete(k)),
+          keys: () => tx("readonly", s => s.getAllKeys())};
+})();
+
+/* ── GitHub ── */
+async function gh(ruta, op = {}) {
+  const r = await fetch(`https://api.github.com/repos/${REPO}${ruta}`, {...op, cache: "no-store",
+    headers: {Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", ...(op.headers || {})}});
+  if (!r.ok) { const e = new Error(String(r.status)); e.status = r.status; throw e; }
+  return r.status === 204 ? null : r.json();
+}
+const de64 = b => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\n/g, "")), c => c.charCodeAt(0)));
+const a64 = t => { const b = new TextEncoder().encode(t); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); };
+
+/* ── Estado ── */
+let feeds = {actualizado: "", carpetas: [], feeds: []};
+const articulos = new Map();            // feedId → [art]
+let usuario = {leidos: {}, vistas: {}}, usuarioSha = null, usuarioSucio = false;
+let vista = {tipo: "todo", id: null};
+let soloNoLeidos = true, marcarAlPasar = true;
+try { const p = JSON.parse(localStorage.getItem("lector-prefs") || "{}"); soloNoLeidos = p.soloNoLeidos ?? true; marcarAlPasar = p.marcarAlPasar ?? true; vista = p.vista || vista; } catch (e) {}
+const guardarPrefs = () => { try { localStorage.setItem("lector-prefs", JSON.stringify({soloNoLeidos, marcarAlPasar, vista})); } catch (e) {} };
+
+function toast(t, ms = 2600) { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", ms); }
+function estado(t) { $("#estado").textContent = t || ""; }
+
+/* ── Sincronización de datos ── */
+async function cargarLocal() {
+  const f = await idb.get("feeds.json"); if (f) feeds = f.data;
+  for (const k of await idb.keys()) if (k.startsWith("a/")) { const v = await idb.get(k); articulos.set(v.data.id, v.data.articulos); }
+  const u = await idb.get("usuario"); if (u) { usuario = u.datos; usuarioSha = u.sha; usuarioSucio = !!u.sucio; }
+}
+let sincronizando = false, ultimaSync = 0;
+async function sincronizar(manual) {
+  if (!token || sincronizando) return;
+  sincronizando = true; estado("Actualizando…");
+  try {
+    const arbol = await gh(`/git/trees/${RAMA_DATOS}?recursive=1`);
+    const entradas = arbol.tree.filter(x => x.type === "blob" && (x.path === "feeds.json" || x.path.startsWith("a/")));
+    const pend = [];
+    for (const x of entradas) { const c = await idb.get(x.path); if (!c || c.sha !== x.sha) pend.push(x); }
+    let hechas = 0;
+    const trabajador = async () => { while (pend.length) { const x = pend.shift();
+      const b = await gh(`/git/blobs/${x.sha}`); const data = JSON.parse(de64(b.content));
+      await idb.set(x.path, {sha: x.sha, data});
+      if (x.path === "feeds.json") feeds = data; else articulos.set(data.id, data.articulos);
+      estado(`Actualizando… ${++hechas}`); } };
+    await Promise.all(Array.from({length: 6}, trabajador));
+    const vivos = new Set(entradas.map(x => x.path));
+    for (const k of await idb.keys()) if (k.startsWith("a/") && !vivos.has(k)) { await idb.del(k); articulos.delete(k.slice(2, -5)); }
+    await cargarUsuario();
+    ultimaSync = Date.now();
+    estado(feeds.actualizado ? `Datos de las ${new Date(feeds.actualizado).toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"})}` : "");
+    pintarTodo();
+    if (manual) toast(hechas ? `${hechas} feeds actualizados` : "Ya estaba al día");
+  } catch (e) {
+    estado(e.status === 401 ? "El token no es válido." : e.status === 404 ? "Aún no hay datos (espera a la próxima ejecución)." : `Sin conexión (${e.message}). Mostrando lo guardado.`);
+  } finally { sincronizando = false; }
+}
+
+/* ── Estado del usuario (leídos, vistas) en la rama lector-usuario ── */
+async function cargarUsuario() {
+  try {
+    const f = await gh(`/contents/estado.json?ref=${RAMA_USUARIO}`);
+    const remoto = JSON.parse(de64(f.content));
+    usuario = {leidos: {...(remoto.leidos || {}), ...usuario.leidos}, vistas: {...(remoto.vistas || {}), ...(usuarioSucio ? usuario.vistas : {})}};
+    usuarioSha = f.sha;
+    await idb.set("usuario", {datos: usuario, sha: usuarioSha, sucio: usuarioSucio});
+    if (usuarioSucio) subirUsuario();
+  } catch (e) { if (e.status !== 404) throw e; }
+}
+let tSubida = null;
+function cambioUsuario() {
+  usuarioSucio = true; idb.set("usuario", {datos: usuario, sha: usuarioSha, sucio: true});
+  clearTimeout(tSubida); tSubida = setTimeout(subirUsuario, 6000);
+}
+async function asegurarRamaUsuario() {
+  try { await gh(`/git/ref/heads/${RAMA_USUARIO}`); }
+  catch (e) { if (e.status !== 404) throw e;
+    const main = await gh("/git/ref/heads/main");
+    await gh("/git/refs", {method: "POST", body: JSON.stringify({ref: `refs/heads/${RAMA_USUARIO}`, sha: main.object.sha})}); }
+}
+async function subirUsuario() {
+  if (!token || !usuarioSucio) return;
+  clearTimeout(tSubida);
+  const limite = new Date(Date.now() - 60 * 864e5).toISOString();   // los leídos de hace más de 60 días se olvidan
+  for (const [k, v] of Object.entries(usuario.leidos)) if (v < limite) delete usuario.leidos[k];
+  for (let intento = 0; intento < 3; intento++) {
+    try {
+      if (!usuarioSha) await asegurarRamaUsuario();
+      const cuerpo = {message: "Lector: estado", branch: RAMA_USUARIO, content: a64(JSON.stringify(usuario))};
+      if (usuarioSha) cuerpo.sha = usuarioSha;
+      const r = await gh("/contents/estado.json", {method: "PUT", body: JSON.stringify(cuerpo)});
+      usuarioSha = r.content.sha; usuarioSucio = false;
+      await idb.set("usuario", {datos: usuario, sha: usuarioSha, sucio: false});
+      return;
+    } catch (e) {
+      if (e.status === 409 || e.status === 422) { try { const f = await gh(`/contents/estado.json?ref=${RAMA_USUARIO}`); usuarioSha = f.sha;
+        const remoto = JSON.parse(de64(f.content)); usuario.leidos = {...(remoto.leidos || {}), ...usuario.leidos}; } catch (e2) { usuarioSha = null; } continue; }
+      return;  // sin conexión: se reintenta en el próximo cambio o al volver
+    }
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") subirUsuario();
+  else if (Date.now() - ultimaSync > 10 * 60e3) sincronizar();
+});
+
+/* ── Utilidades de vista ── */
+const feedPorId = id => feeds.feeds.find(f => f.id === id);
+const vistaDe = f => usuario.vistas[f.id] || f.vista || "resumen";
+const leido = a => !!usuario.leidos[a.id];
+function marcar(a, valor = true) {
+  if (valor) usuario.leidos[a.id] = new Date().toISOString(); else delete usuario.leidos[a.id];
+  cambioUsuario();
+}
+function hace(iso) {
+  const d = new Date(iso), s = (Date.now() - d) / 1000;
+  if (s < 3600) return `hace ${Math.max(1, Math.round(s / 60))} min`;
+  if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
+  if (s < 172800) return "ayer";
+  return d.toLocaleDateString("es-ES", {day: "numeric", month: "short"});
+}
+function sanear(html) {
+  const t = document.createElement("template"); t.innerHTML = html || "";
+  t.content.querySelectorAll("script,style,iframe,object,embed,form,link,meta").forEach(n => n.remove());
+  t.content.querySelectorAll("*").forEach(n => {
+    for (const at of [...n.attributes]) { const k = at.name.toLowerCase();
+      if (k.startsWith("on") || !["href", "src", "alt", "colspan", "rowspan", "loading"].includes(k)) n.removeAttribute(at.name);
+      else if ((k === "href" || k === "src") && /^\s*javascript:/i.test(at.value)) n.removeAttribute(at.name); }
+    if (n.tagName === "A") { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener"); }
+    if (n.tagName === "IMG") { n.setAttribute("loading", "lazy"); n.setAttribute("referrerpolicy", "no-referrer"); }
+  });
+  return t.innerHTML;
+}
+function articulosDeVista() {
+  let ids;
+  if (vista.tipo === "feed") ids = [vista.id];
+  else if (vista.tipo === "carpeta") ids = feeds.feeds.filter(f => f.carpeta === vista.id).map(f => f.id);
+  else ids = feeds.feeds.map(f => f.id);
+  const todos = [];
+  for (const id of ids) { const f = feedPorId(id); if (!f) continue; for (const a of articulos.get(id) || []) todos.push({a, f}); }
+  todos.sort((x, y) => (y.a.fecha > x.a.fecha ? 1 : -1));
+  return todos;
+}
+const noLeidosDe = ids => ids.reduce((n, id) => n + (articulos.get(id) || []).filter(a => !leido(a)).length, 0);
+
+/* ── Pintado ── */
+function pintarCajon() {
+  const c = $("#cajon"), partes = [];
+  const fila = (txt, n, clases, tipo, id) => `<div class="fila ${clases} ${vista.tipo === tipo && vista.id === id ? "sel" : ""}" data-tipo="${tipo}" data-id="${esc(id ?? "")}">${txt}<span class="n">${n || ""}</span></div>`;
+  partes.push(fila("📰 Todo", noLeidosDe(feeds.feeds.map(f => f.id)), "carp", "todo", null));
+  const carpetas = [...new Set([...(feeds.carpetas || []), ...feeds.feeds.map(f => f.carpeta)])].filter(Boolean);
+  partes.push("<h2>Carpetas</h2>");
+  for (const cp of carpetas) {
+    const fs = feeds.feeds.filter(f => f.carpeta === cp);
+    if (!fs.length) continue;
+    partes.push(fila("📁 " + esc(cp), noLeidosDe(fs.map(f => f.id)), "carp", "carpeta", cp));
+    for (const f of fs) partes.push(fila(esc(f.nombre) + (f.error ? ' <span class="err" title="' + esc(f.error) + '">⚠</span>' : ""),
+      noLeidosDe([f.id]), "feed", "feed", f.id));
+  }
+  c.innerHTML = partes.join("");
+}
+let lista = [], mostrados = 0;
+const PAGINA = 40;
+function pintarLista() {
+  const titulo = vista.tipo === "todo" ? "Todo" : vista.tipo === "carpeta" ? vista.id : (feedPorId(vista.id) || {}).nombre || "Lector";
+  $("#titulo").textContent = titulo;
+  $("#b-noleidos").textContent = soloNoLeidos ? "◉" : "○";
+  lista = articulosDeVista().filter(x => !soloNoLeidos || !leido(x.a) || x.a._fijado);
+  mostrados = 0;
+  const m = $("#lista"); m.innerHTML = "";
+  if (vista.tipo === "feed") {
+    const f = feedPorId(vista.id);
+    if (f) {
+      const cab = document.createElement("div"); cab.className = "cab-vista";
+      cab.innerHTML = `Ver como <select>${Object.entries(VISTAS).map(([k, v]) => `<option value="${k}" ${vistaDe(f) === k ? "selected" : ""}>${v}</option>`).join("")}</select>` +
+        (f.error ? `<span class="err">⚠ ${esc(f.error)}</span>` : "");
+      cab.querySelector("select").onchange = e => { usuario.vistas[f.id] = e.target.value; cambioUsuario(); pintarLista(); };
+      m.append(cab);
+    }
+  }
+  if (!lista.length) { m.insertAdjacentHTML("beforeend", `<p class="vacio">${token ? (soloNoLeidos ? "No hay nada sin leer aquí. 🎉" : "No hay artículos.") : "Conecta el token en ⚙ Ajustes."}</p>`); return; }
+  masArticulos();
+}
+function tarjeta({a, f}) {
+  const v = vistaDe(f), cls = leido(a) ? " leido" : "";
+  const meta = `<div class="m">${esc(f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
+  const img = a.imagen ? `<img src="${esc(a.imagen)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
+  let html;
+  if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${esc(a.titulo)}</div>${meta}</div>`;
+  else if (v === "imagen") html = `<div class="it img${cls}">${a.imagen ? img.replace("<img ", '<img class="grande" ') : ""}<div class="pie"><div class="t">${esc(a.titulo)}</div>${meta}</div></div>`;
+  else if (v === "texto") html = `<div class="it txtc${cls}"><div class="t">${esc(a.titulo)}</div>${meta}<div class="cuerpo">${sanear(a.html || esc(a.resumen))}</div><div class="mas">Seguir leyendo →</div></div>`;
+  else html = `<div class="it res${cls}"><div class="txt"><div class="t">${esc(a.titulo)}</div><div class="r">${esc(a.resumen)}</div>${meta}</div>${img}</div>`;
+  const t = document.createElement("template"); t.innerHTML = html;
+  const n = t.content.firstElementChild;
+  n.onclick = ev => { if (ev.target.closest("a")) return; abrir(a, f); };
+  n._art = a;
+  return n;
+}
+const observador = new IntersectionObserver(entradas => {
+  if (!marcarAlPasar) return;
+  for (const e of entradas) if (!e.isIntersecting && e.boundingClientRect.bottom < 0) {
+    const a = e.target._art; if (a && !leido(a)) { a._fijado = true; marcar(a); e.target.classList.add("leido"); actualizarContadores(); }
+  }
+});
+function masArticulos() {
+  const m = $("#lista"); m.querySelector(".pie-lista")?.remove();
+  const trozo = lista.slice(mostrados, mostrados + PAGINA); mostrados += trozo.length;
+  for (const x of trozo) { const n = tarjeta(x); m.append(n); observador.observe(n); }
+  const pie = document.createElement("div"); pie.className = "pie-lista";
+  if (mostrados < lista.length) pie.append(Object.assign(document.createElement("button"), {className: "btn", textContent: `Ver más (${lista.length - mostrados})`, onclick: masArticulos}));
+  pie.append(Object.assign(document.createElement("button"), {className: "btn", textContent: "✓ Marcar todo como leído", onclick: marcarTodo}));
+  m.append(pie);
+}
+function marcarTodo() {
+  const n = lista.filter(x => !leido(x.a)).length;
+  if (!n) return toast("Ya estaba todo leído");
+  if (n > 15 && !confirm(`¿Marcar ${n} artículos como leídos?`)) return;
+  const ahora = new Date().toISOString();
+  lista.forEach(x => usuario.leidos[x.a.id] = ahora); cambioUsuario(); pintarTodo(); toast(`${n} marcados como leídos`);
+}
+let tCont = null;
+function actualizarContadores() { clearTimeout(tCont); tCont = setTimeout(pintarCajon, 400); }
+function pintarTodo() { pintarCajon(); pintarLista(); }
+
+/* ── Artículo ── */
+let actual = null;
+function abrir(a, f) {
+  actual = {a, f};
+  if (!leido(a)) { a._fijado = true; marcar(a); }
+  const conImagenEnTexto = a.html && a.imagen && a.html.includes(a.imagen);
+  $("#art-feed").textContent = f.nombre;
+  $("#art").innerHTML = `<h2>${esc(a.titulo)}</h2><div class="m">${esc(f.nombre)} · ${new Date(a.fecha).toLocaleString("es-ES", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}${a.palabras > 200 ? ` · ${Math.max(1, Math.round(a.palabras / 200))} min de lectura` : ""}</div>` +
+    (a.imagen && !conImagenEnTexto ? `<img class="portada" src="${esc(a.imagen)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "") +
+    `<div class="cuerpo">${sanear(a.html) || `<p>${esc(a.resumen)}</p>`}</div>` +
+    (a.palabras < 120 && a.enlace ? `<p><a href="${esc(a.enlace)}" target="_blank" rel="noopener">Leer el artículo completo en la web →</a></p>` : "");
+  $("#a-orig").href = a.enlace || "#";
+  $("#a-noleido").innerHTML = '<span class="i">◌</span>No leído';
+  $("#p-art").classList.add("abierta"); $("#p-art").scrollTop = 0;
+  history.pushState({art: true}, "");
+  document.querySelectorAll(".it").forEach(n => { if (n._art === a) n.classList.add("leido"); });
+  actualizarContadores();
+}
+function cerrarArt() { $("#p-art").classList.remove("abierta"); actual = null; }
+$("#b-volver").onclick = () => history.back();
+$("#a-noleido").onclick = () => { if (!actual) return; marcar(actual.a, false); actual.a._fijado = true; toast("Marcado como no leído");
+  document.querySelectorAll(".it").forEach(n => { if (n._art === actual.a) n.classList.remove("leido"); }); actualizarContadores(); };
+$("#a-compartir").onclick = async () => { if (!actual) return; const d = {title: actual.a.titulo, url: actual.a.enlace};
+  try { if (navigator.share) await navigator.share(d); else { await navigator.clipboard.writeText(actual.a.enlace); toast("Enlace copiado"); } } catch (e) {} };
+window.addEventListener("popstate", () => {
+  if ($("#p-art").classList.contains("abierta")) cerrarArt();
+  else if ($("#p-ajustes").classList.contains("abierta")) $("#p-ajustes").classList.remove("abierta");
+  else if (document.body.classList.contains("cajon")) document.body.classList.remove("cajon");
+});
+
+/* ── Cajón y botones ── */
+$("#b-menu").onclick = () => { pintarCajon(); document.body.classList.add("cajon"); history.pushState({cajon: true}, ""); };
+$("#velo").onclick = () => history.back();
+$("#cajon").onclick = e => { const f = e.target.closest(".fila"); if (!f) return;
+  vista = {tipo: f.dataset.tipo, id: f.dataset.id || null}; guardarPrefs();
+  document.querySelectorAll("#lista .it").forEach(n => delete (n._art || {})._fijado);
+  history.back(); pintarLista(); window.scrollTo(0, 0); };
+$("#b-noleidos").onclick = () => { soloNoLeidos = !soloNoLeidos; guardarPrefs(); pintarLista(); toast(soloNoLeidos ? "Solo sin leer" : "Todos los artículos"); };
+$("#b-sync").onclick = () => sincronizar(true);
+
+/* ── Ajustes: token, comportamiento y feeds (lector.json en el repositorio) ── */
+let conf = null, confSha = null;
+async function abrirAjustes() {
+  $("#p-ajustes").classList.add("abierta"); history.pushState({aj: true}, "");
+  const c = $("#ajustes");
+  c.innerHTML = `<div class="caja"><h3>Conexión</h3>
+    <p class="ayuda">Usa el mismo token que el Panel (acceso a <b>feeds-ia</b> con <i>Contents: Read and write</i>). Se guarda solo en este dispositivo.</p>
+    <input id="aj-token" type="password" placeholder="github_pat_…" value="${esc(token)}"><div class="fila2"><button class="btn pri" id="aj-guardar-token">Guardar y actualizar</button></div></div>
+    <div class="caja"><h3>Lectura</h3><label class="fila2" style="margin:0"><input type="checkbox" id="aj-pasar" ${marcarAlPasar ? "checked" : ""}> Marcar como leído al pasar de largo un artículo</label></div>
+    <div class="caja"><h3>Feeds</h3><div id="aj-feeds" class="ayuda">${token ? "Cargando…" : "Conecta primero el token."}</div></div>`;
+  $("#aj-guardar-token").onclick = async () => { token = $("#aj-token").value.trim();
+    try { localStorage.setItem("feedsia-token", token); } catch (e) {} toast("Token guardado"); await sincronizar(true); abrirAjustes(); history.back(); };
+  $("#aj-pasar").onchange = e => { marcarAlPasar = e.target.checked; guardarPrefs(); };
+  if (!token) return;
+  try { const f = await gh(`/contents/lector.json?ref=main`); conf = JSON.parse(de64(f.content)); confSha = f.sha; pintarFeedsAjustes(); }
+  catch (e) { $("#aj-feeds").textContent = `No se pudo leer la lista de feeds (${e.message}).`; }
+}
+function pintarFeedsAjustes() {
+  const c = $("#aj-feeds"), carpetas = [...new Set([...(conf.carpetas || []), ...conf.feeds.map(f => f.carpeta)])];
+  const errores = Object.fromEntries(feeds.feeds.map(f => [f.id, f.error]));
+  c.innerHTML = `<p class="ayuda">El aspecto de cada feed lo eliges dentro del propio feed («Ver como»). Aquí se añaden, quitan y ordenan; los cambios llegan en unos minutos.</p>` +
+    carpetas.map(cp => `<div style="margin-top:10px"><b>📁 ${esc(cp)}</b>` + conf.feeds.filter(f => f.carpeta === cp).map(f => `
+      <div class="lfeed" data-id="${esc(f.id)}"><span class="nom" title="${esc(f.url)}">${esc(f.nombre)}${errores[f.id] ? ' <span style="color:#c0392b" title="' + esc(errores[f.id]) + '">⚠</span>' : ""}</span>
+      <label class="ayuda" title="Descargar el artículo completo de la web cuando el feed solo trae un resumen"><input type="checkbox" class="completo" ${f.completo ? "checked" : ""}> completo</label>
+      <select class="carp">${carpetas.map(x => `<option ${x === cp ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
+      <button class="btn quitar" aria-label="Quitar">✕</button></div>`).join("") + "</div>").join("") +
+    `<div class="caja" style="margin-top:14px"><h3>Añadir feed</h3>
+      <input id="n-url" placeholder="Dirección del feed (https://…)" inputmode="url"><div class="fila2"><input id="n-nombre" placeholder="Nombre" style="flex:1">
+      <input id="n-carpeta" placeholder="Carpeta" list="l-carpetas" style="flex:1"><datalist id="l-carpetas">${carpetas.map(x => `<option value="${esc(x)}">`).join("")}</datalist></div>
+      <div class="fila2"><button class="btn pri" id="n-anadir">Añadir</button><button class="btn" id="n-opml">Importar OPML</button></div></div>
+    <div class="fila2"><button class="btn pri" id="aj-guardar-feeds" disabled>Guardar cambios de feeds</button><span class="ayuda" id="aj-msg"></span></div>`;
+  const cambio = () => { $("#aj-guardar-feeds").disabled = false; $("#aj-msg").textContent = "Hay cambios sin guardar"; };
+  c.querySelectorAll(".lfeed").forEach(n => { const f = conf.feeds.find(x => x.id === n.dataset.id);
+    n.querySelector(".completo").onchange = e => { f.completo = e.target.checked || undefined; cambio(); };
+    n.querySelector(".carp").onchange = e => { f.carpeta = e.target.value; cambio(); pintarFeedsAjustes(); cambio(); };
+    n.querySelector(".quitar").onclick = () => { if (confirm(`¿Quitar «${f.nombre}»?`)) { conf.feeds = conf.feeds.filter(x => x !== f); pintarFeedsAjustes(); cambio(); } }; });
+  $("#n-anadir").onclick = () => { const url = $("#n-url").value.trim(); if (!/^https?:\/\//.test(url)) return toast("Escribe una dirección que empiece por http");
+    anadirFeed($("#n-nombre").value.trim() || new URL(url).hostname, url, $("#n-carpeta").value.trim() || "General"); pintarFeedsAjustes(); cambio(); };
+  $("#n-opml").onclick = () => { $("#f-opml").value = ""; $("#f-opml").click(); };
+  $("#aj-guardar-feeds").onclick = guardarFeeds;
+}
+function anadirFeed(nombre, url, carpeta) {
+  if (conf.feeds.some(f => f.url === url)) return false;
+  let id = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "feed", n = 2; const base = id;
+  while (conf.feeds.some(f => f.id === id)) id = `${base}-${n++}`;
+  conf.feeds.push({id, nombre, carpeta, url, vista: "resumen"});
+  if (!conf.carpetas.includes(carpeta)) conf.carpetas.push(carpeta);
+  return true;
+}
+$("#f-opml").onchange = async e => {
+  const fich = e.target.files[0]; if (!fich) return;
+  const doc = new DOMParser().parseFromString(await fich.text(), "text/xml"); let n = 0;
+  doc.querySelectorAll("outline[xmlUrl]").forEach(o => { const carpeta = o.parentElement.getAttribute("title") || o.parentElement.getAttribute("text") || "Importados";
+    if (anadirFeed(o.getAttribute("title") || o.getAttribute("text") || "Feed", o.getAttribute("xmlUrl"), carpeta)) n++; });
+  pintarFeedsAjustes(); if (n) { $("#aj-guardar-feeds").disabled = false; $("#aj-msg").textContent = `${n} feeds nuevos sin guardar`; } else toast("No había feeds nuevos en el archivo");
+};
+async function guardarFeeds() {
+  $("#aj-guardar-feeds").disabled = true; $("#aj-msg").textContent = "Guardando…";
+  try {
+    const r = await gh("/contents/lector.json", {method: "PUT", body: JSON.stringify({message: "Lector: feeds", branch: "main", sha: confSha,
+      content: a64(JSON.stringify(conf, null, 1))})});
+    confSha = r.content.sha; $("#aj-msg").textContent = "Guardado. Los artículos nuevos llegarán en unos minutos.";
+  } catch (e) { $("#aj-msg").textContent = e.status === 409 ? "Alguien cambió la lista: vuelve a abrir Ajustes." : `No se pudo guardar (${e.message}).`; $("#aj-guardar-feeds").disabled = false; }
+}
+$("#b-ajustes").onclick = abrirAjustes;
+$("#b-cerrar-aj").onclick = () => history.back();
+
+/* ── Arranque ── */
+(async () => {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  try { await cargarLocal(); } catch (e) {}
+  pintarTodo();
+  if (!token) { estado("Conecta el token en ⚙ Ajustes para empezar."); return; }
+  sincronizar();
+})();
+</script>
+</body>
+</html>

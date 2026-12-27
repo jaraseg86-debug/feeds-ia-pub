@@ -60,6 +60,10 @@ main{max-width:760px;margin:0 auto;padding:4px 10px 90px}
 .sw .fondo.der{background:#2e8b57} .sw .fondo.izq{background:#d08a00;justify-content:flex-end}
 .sw.tit-sw{margin:5px 0}
 .fijado-marca{font-size:.75rem;color:#d08a00;font-weight:600}
+.sw.fij-sw{margin:3px 0;border-radius:8px}
+.it.fij{padding:5px 10px;border-radius:8px;display:flex;gap:6px;align-items:baseline;font-size:.85rem;border-left:3px solid #d08a00}
+.it.fij .t{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.it.fij .f{font-size:.72rem;color:var(--suave);white-space:nowrap}
 .sec{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:12px 4px 2px}
 /* Cajón */
 #velo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:none}
@@ -375,19 +379,20 @@ function pintarLista() {
   const fij = fijadosDeVista();
   if (fij.length) {
     m.insertAdjacentHTML("beforeend", `<div class="sec">📌 Fijados (${fij.length})</div>`);
-    for (const x of fij) m.append(tarjeta(x));
+    for (const x of fij) m.append(tarjeta(x, true));
     if (vista.tipo !== "fijados") m.insertAdjacentHTML("beforeend", `<div class="sec">Artículos</div>`);
   }
   if (vista.tipo === "fijados") { if (!fij.length) m.insertAdjacentHTML("beforeend", `<p class="vacio">No tienes nada fijado. Desliza un artículo a la izquierda para fijarlo.</p>`); return; }
   if (!lista.length) { m.insertAdjacentHTML("beforeend", `<p class="vacio">${token ? (soloNoLeidos ? "No hay nada sin leer aquí. 🎉" : "No hay artículos.") : "Conecta el token en ⚙ Ajustes."}</p>`); return; }
   masArticulos();
 }
-function tarjeta({a, f}) {
-  const v = vistaDe(f), cls = leido(a) ? " leido" : "";
+function tarjeta({a, f}, compacta = false) {
+  const v = compacta ? "fijado" : vistaDe(f), cls = leido(a) ? " leido" : "";
   const meta = `<div class="m">${fijado(a) ? '<span class="fijado-marca">📌 </span>' : ""}${esc(f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
   const img = a.imagen ? `<img src="${esc(a.imagen)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   let html;
-  if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${esc(a.titulo)}</div>${meta}</div>`;
+  if (v === "fijado") html = `<div class="it fij"><span>📌</span><span class="t">${esc(a.titulo)}</span><span class="f">${esc(f.nombre)}</span></div>`;
+  else if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${esc(a.titulo)}</div>${meta}</div>`;
   else if (v === "imagen") {
     const fotos = imagenesDe(a);
     const media = fotos.length > 1
@@ -413,7 +418,7 @@ function tarjeta({a, f}) {
 }
 function deslizable(n, a, f, v) {
   // Derecha = leído / no leído · Izquierda = fijar / desfijar
-  const w = document.createElement("div"); w.className = "sw" + (v === "titulares" ? " tit-sw" : "");
+  const w = document.createElement("div"); w.className = "sw" + (v === "titulares" ? " tit-sw" : v === "fijado" ? " fij-sw" : "");
   const fondo = document.createElement("div"); fondo.className = "fondo";
   w.append(fondo, n);
   let x0 = 0, y0 = 0, dx = 0, activo = false, decidido = false;

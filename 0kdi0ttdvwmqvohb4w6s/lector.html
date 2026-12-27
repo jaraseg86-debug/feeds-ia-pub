@@ -66,6 +66,11 @@ main{max-width:760px;margin:0 auto;padding:4px 10px 90px}
 .it.fij .f{font-size:.72rem;color:var(--suave);white-space:nowrap}
 .aviso-luego{display:flex;align-items:center;gap:6px;width:100%;margin:6px 0 4px;padding:7px 12px;border:1px solid var(--borde);border-radius:999px;background:var(--papel);color:inherit;font:inherit;font-size:.88rem;cursor:pointer;text-align:left}
 .aviso-luego span{margin-left:auto;color:var(--suave)}
+.ico{position:relative;display:inline-flex;align-items:center;justify-content:center;width:1.05em;height:1.05em;margin-right:.4em;vertical-align:-.12em;border-radius:4px;overflow:hidden;flex:none;
+  background:hsl(var(--h,200) 55% 48%);color:#fff;font-size:.72em;font-weight:700;line-height:1}
+.ico img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+.ico.ia{background:none;font-size:.85em}
+.fila .ico{width:16px;height:16px;font-size:10px}
 .sec{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--suave);margin:12px 4px 2px}
 /* Cajón */
 #velo{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:none}
@@ -315,7 +320,7 @@ function hace(iso) {
   if (s < 3600) return `hace ${Math.max(1, Math.round(s / 60))} min`;
   if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
   if (s < 172800) return "ayer";
-  return d.toLocaleDateString("es-ES", {day: "numeric", month: "short"});
+  return d.toLocaleDateString("es-ES", d.getFullYear() === new Date().getFullYear() ? {day: "numeric", month: "short"} : {day: "numeric", month: "short", year: "numeric"});
 }
 function sanear(html) {
   const t = document.createElement("template"); t.innerHTML = html || "";
@@ -359,13 +364,13 @@ function articulosDeVista() {
   if (vista.tipo === "fijados" || vista.tipo === "guardados" || vista.tipo === "luego") return [];
   if (vista.tipo === "feed") ids = [vista.id];
   else if (vista.tipo === "carpeta") ids = feeds.feeds.filter(f => f.carpeta === vista.id).map(f => f.id);
-  else ids = feeds.feeds.map(f => f.id);
+  else ids = feeds.feeds.filter(f => !f.archivo).map(f => f.id);
   const todos = [];
   for (const id of ids) { const f = feedPorId(id); if (!f) continue; for (const a of articulos.get(id) || []) if (!fijado(a)) todos.push({a, f}); }
   todos.sort((x, y) => (y.a.fecha > x.a.fecha ? 1 : -1));
   return todos;
 }
-const noLeidosDe = ids => ids.reduce((n, id) => n + (articulos.get(id) || []).filter(a => !leido(a)).length, 0);
+const noLeidosDe = ids => ids.reduce((n, id) => n + ((feedPorId(id) || {}).archivo ? 0 : (articulos.get(id) || []).filter(a => !leido(a)).length), 0);
 
 /* ── Pintado ── */
 function pintarCajon() {
@@ -378,11 +383,12 @@ function pintarCajon() {
   const carpetas = [...new Set([...(feeds.carpetas || []), ...feeds.feeds.map(f => f.carpeta)])].filter(Boolean);
   partes.push("<h2>Carpetas</h2>");
   for (const cp of carpetas) {
-    const fs = feeds.feeds.filter(f => f.carpeta === cp);
+    const fs = feeds.feeds.filter(f => f.carpeta === cp && !f.oculto);
     if (!fs.length) continue;
-    partes.push(fila("📁 " + esc(cp), noLeidosDe(fs.map(f => f.id)), "carp", "carpeta", cp));
-    for (const f of fs) partes.push(fila(esc(f.nombre) + (f.error ? ' <span class="err" title="' + esc(f.error) + '">⚠</span>' : ""),
-      noLeidosDe([f.id]), "feed", "feed", f.id));
+    const arch = fs.every(f => f.archivo), cuenta = f => arch ? (articulos.get(f.id) || []).length : noLeidosDe([f.id]);
+    partes.push(fila((arch ? "🗄 " : "📁 ") + esc(cp), arch ? "" : noLeidosDe(fs.map(f => f.id)), "carp", "carpeta", cp));
+    for (const f of fs) partes.push(fila(icono(f) + esc(f.nombre) + (f.error ? ' <span class="err" title="' + esc(f.error) + '">⚠</span>' : ""),
+      cuenta(f), "feed", "feed", f.id));
   }
   c.innerHTML = partes.join("");
 }
@@ -392,7 +398,7 @@ function pintarLista() {
   const titulo = vista.tipo === "todo" ? "Todo" : vista.tipo === "fijados" ? "📌 Fijados" : vista.tipo === "guardados" ? "⭐ Guardados" : vista.tipo === "luego" ? "🕓 Leer más tarde" : vista.tipo === "carpeta" ? vista.id : (feedPorId(vista.id) || {}).nombre || "Lector";
   $("#titulo").textContent = titulo;
   $("#b-noleidos").textContent = soloNoLeidos ? "◉" : "○";
-  lista = articulosDeVista().filter(x => !soloNoLeidos || !leido(x.a) || x.a._fijado);
+  lista = articulosDeVista().filter(x => !soloNoLeidos || x.f.archivo || !leido(x.a) || x.a._fijado);
   mostrados = 0;
   const m = $("#lista"); m.innerHTML = "";
   if (vista.tipo === "feed") {
@@ -454,23 +460,34 @@ function pintarLista() {
   if (!lista.length) { m.insertAdjacentHTML("beforeend", `<p class="vacio">${token ? (soloNoLeidos ? "No hay nada sin leer aquí. 🎉" : "No hay artículos.") : "Conecta el token en ⚙ Ajustes."}</p>`); return; }
   masArticulos();
 }
+/* ── Iconos de los feeds: favicon de la web o, si no hay, la inicial en un círculo de color ── */
+function icono(f, a) {
+  const fav = u => { try { return `https://${new URL(u).hostname}/favicon.ico`; } catch { return ""; } };
+  let url = f.icono || "", nombre = f.nombre || "";
+  if (f.archivo && a) { url = fav(a.enlace); nombre = a.sitio || nombre; }
+  else if (!url && a && a.enlace && !/kill-the-newsletter/.test(a.enlace)) url = fav(a.enlace);
+  if (f.url?.startsWith("local:")) return `<span class="ico ia">✨</span>`;
+  let h = 0; for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) % 360;
+  const letra = esc((nombre.replace(/^[^\p{L}\p{N}]+/u, "")[0] || "·").toUpperCase());
+  return `<span class="ico" style="--h:${h}">${letra}${url ? `<img src="${esc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()" onload="if(this.naturalWidth<8)this.remove()">` : ""}</span>`;
+}
 function tarjeta({a, f}, compacta = false) {
   const v = compacta ? "fijado" : vistaDe(f), cls = leido(a) ? " leido" : "";
-  const meta = `<div class="m">${fijado(a) ? '<span class="fijado-marca">📌 </span>' : ""}${esc(f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
+  const meta = `<div class="m">${fijado(a) ? '<span class="fijado-marca">📌 </span>' : ""}${esc(a.sitio || f.nombre)} · ${hace(a.fecha)}${a.palabras > 400 ? ` · ${Math.round(a.palabras / 200)} min` : ""}</div>`;
   const img = a.imagen ? `<img src="${esc(a.imagen)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "";
   let html;
-  if (v === "fijado") html = `<div class="it fij"><span>📌</span><span class="t">${esc(a.titulo)}</span><span class="f">${esc(f.nombre)}</span></div>`;
-  else if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${esc(a.titulo)}</div>${meta}</div>`;
+  if (v === "fijado") html = `<div class="it fij"><span>📌</span><span class="t">${icono(f, a)}${esc(a.titulo)}</span><span class="f">${esc(f.nombre)}</span></div>`;
+  else if (v === "titulares") html = `<div class="it tit${cls}"><div class="t">${icono(f, a)}${esc(a.titulo)}</div>${meta}</div>`;
   else if (v === "imagen") {
     const fotos = imagenesDe(a);
     const media = fotos.length > 1
       ? `<div class="carrusel"><div class="pista">${fotos.map(u => `<img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join("")}</div>` +
         `<span class="cont">1/${fotos.length}</span></div><div class="carrusel"><div class="puntos">${fotos.map((_, i) => `<i class="${i ? "" : "on"}"></i>`).join("")}</div></div>`
       : (fotos[0] ? `<img class="grande" src="${esc(fotos[0])}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : "");
-    html = `<div class="it img${cls}">${media}<div class="pie"><div class="t">${esc(a.titulo)}</div>${meta}</div></div>`;
+    html = `<div class="it img${cls}">${media}<div class="pie"><div class="t">${icono(f, a)}${esc(a.titulo)}</div>${meta}</div></div>`;
   }
-  else if (v === "texto") html = `<div class="it txtc${cls}"><div class="t">${esc(a.titulo)}</div>${meta}<div class="cuerpo">${sanear(a.html || esc(a.resumen))}</div><div class="mas">Seguir leyendo →</div></div>`;
-  else html = `<div class="it res${cls}"><div class="txt"><div class="t">${esc(a.titulo)}</div><div class="r">${esc(a.resumen)}</div>${meta}</div>${img}</div>`;
+  else if (v === "texto") html = `<div class="it txtc${cls}"><div class="t">${icono(f, a)}${esc(a.titulo)}</div>${meta}<div class="cuerpo">${sanear(a.html || esc(a.resumen))}</div><div class="mas">Seguir leyendo →</div></div>`;
+  else html = `<div class="it res${cls}"><div class="txt"><div class="t">${icono(f, a)}${esc(a.titulo)}</div><div class="r">${esc(a.resumen)}</div>${meta}</div>${img}</div>`;
   const t = document.createElement("template"); t.innerHTML = html;
   const n = t.content.firstElementChild;
   const pista = n.querySelector(".pista");
@@ -565,7 +582,7 @@ function abrir(a, f) {
   if (!leido(a)) { a._fijado = true; marcar(a); }
   const conImagenEnTexto = a.html && a.imagen && a.html.includes(a.imagen);
   $("#art-feed").textContent = f.nombre;
-  $("#art").innerHTML = `<h2>${esc(a.titulo)}</h2><div class="m">${esc(f.nombre)} · ${new Date(a.fecha).toLocaleString("es-ES", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}${a.palabras > 200 ? ` · ${Math.max(1, Math.round(a.palabras / 200))} min de lectura` : ""}</div>` +
+  $("#art").innerHTML = `<h2>${esc(a.titulo)}</h2><div class="m">${esc(a.sitio || f.nombre)} · ${new Date(a.fecha).toLocaleString("es-ES", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}${a.palabras > 200 ? ` · ${Math.max(1, Math.round(a.palabras / 200))} min de lectura` : ""}</div>` +
     (a.imagen && !conImagenEnTexto ? `<img class="portada" src="${esc(a.imagen)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">` : "") +
     `<div class="cuerpo">${sanear(a.html) || `<p>${esc(a.resumen)}</p>`}</div>` +
     (a.palabras < 120 && a.enlace ? `<p><a href="${esc(a.enlace)}" target="_blank" rel="noopener">Leer el artículo completo en la web →</a></p>` : "");

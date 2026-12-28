@@ -292,9 +292,18 @@ async function subirUsuario() {
     }
   }
 }
+/* Al volver a la app (el móvil suele dejarla abierta en segundo plano): si llevaba más de un minuto fuera,
+   vuelve a «Todo · No leídos», recarga y sube arriba, como si se abriera de nuevo. */
+let ocultoDesde = 0;
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") subirUsuario();
-  else if (Date.now() - ultimaSync > 10 * 60e3) sincronizar();
+  if (document.visibilityState === "hidden") { ocultoDesde = Date.now(); subirUsuario(); return; }
+  if (!ocultoDesde || Date.now() - ocultoDesde < 60e3) return;
+  if (!document.querySelector("#p-art.abierta, body.cajon, #p-ajustes.abierta")) {
+    vista = {tipo: "todo", id: null}; soloNoLeidos = true;
+    document.querySelectorAll("#lista .it").forEach(n => delete (n._art || {})._fijado);
+    pintarTodo(); window.scrollTo(0, 0);
+  }
+  sincronizar();
 });
 
 /* ── Utilidades de vista ── */

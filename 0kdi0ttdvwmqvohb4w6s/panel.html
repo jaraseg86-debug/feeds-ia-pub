@@ -88,6 +88,7 @@ label.fila span{flex:1}
       <div class="fila" style="margin-top:8px">
         <input id="nuevo-titulo" placeholder="Título (p. ej. Tecnología educativa)" style="flex:1 1 100%">
         <select id="nuevo-tipo" style="flex:1">
+          <option value="personalizado">A medida (tú decides qué hace la IA)</option>
           <option value="filtro">Filtro (feed normal filtrado)</option>
           <option value="noticias">Noticias (tabla resumen)</option>
           <option value="eventos">Eventos (agenda)</option>
@@ -121,7 +122,7 @@ label.fila span{flex:1}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
 <script>
 const REPO = "jaraseg86-debug/feeds-ia", RUTA = "config.yaml";
-const TIPOS = {filtro: "Filtro", noticias: "Noticias (tabla)", eventos: "Eventos (agenda)", portadas: "Portadas"};
+const TIPOS = {personalizado: "A medida (tú decides qué hace la IA)", filtro: "Filtro", noticias: "Noticias (tabla)", eventos: "Eventos (agenda)", portadas: "Portadas"};
 
 /* ── Plantillas de instrucciones para la IA ── */
 const PLANTILLAS = {
@@ -155,6 +156,27 @@ const PLANTILLAS = {
     "Economía doméstica": "Da prioridad a lo que afecta al bolsillo: precios, vivienda, hipotecas, impuestos, salarios y pensiones. Explica en el resumen cómo afecta en la práctica.",
     "Sin deportes ni sucesos": "Agrupa por tema y omite deportes, sucesos y prensa rosa. Da prioridad a política, economía, educación, ciencia y cultura."
   }
+};
+
+/* Plantillas de los grupos «a medida»: rellenan varios campos a la vez (luego se pueden retocar) */
+const RECETAS = {
+  "Dejar igual + lista de podcasts recomendados": {salida: "entradas", texto: "original", criterio: "", instrucciones: "",
+    lista: {titulo: "Podcasts recomendados", columnas: ["Nombre", "De qué va", "Productora", "Plataforma"],
+      instrucciones: "Incluye todos los podcasts que se recomiendan o mencionan. En «De qué va», una frase breve. En «Plataforma», dónde se puede escuchar."}},
+  "Dejar igual + lista de libros recomendados": {salida: "entradas", texto: "original", criterio: "", instrucciones: "",
+    lista: {titulo: "Libros mencionados", columnas: ["Título", "Autor/a", "Editorial", "De qué va"], instrucciones: "Todos los libros que se recomiendan o comentan."}},
+  "Resumen semanal con enlaces (sin las entradas)": {salida: "recopilacion", dias_ventana: 7, dias: ["jue"], horas: [7], texto: "original", criterio: "",
+    instrucciones: "Agrupa por temas. Destaca primero lo que tenga plazos o fechas y lo que pueda usar en clase. Omite lo repetido y la publicidad.", lista: undefined},
+  "Resumir lo que a priori me interesa menos": {salida: "entradas", texto: "original", si_no_interesa: "resumir",
+    criterio: "ME INTERESA: ...\nME INTERESA MENOS (resúmelo): ...", instrucciones: "", lista: undefined},
+  "Juntar en una entrada diaria lo que me interesa menos": {salida: "entradas", texto: "original", si_no_interesa: "agrupar",
+    criterio: "ME INTERESA: ...\nLO DEMÁS, júntalo al final del día", instrucciones: "", lista: undefined},
+  "Ideas para usar en clase": {salida: "entradas", texto: "original+resumen", criterio: "", lista: undefined,
+    instrucciones: "Al final, propone 2 o 3 ideas concretas para usarlo en una clase de Matemáticas de secundaria (ESO/Bachillerato): una pregunta para abrir debate, una actividad breve y, si encaja, un problema."},
+  "Traducir al español": {salida: "entradas", texto: "traducir", criterio: "", instrucciones: "", lista: undefined},
+  "Tabla diaria de plazos y convocatorias": {salida: "tabla", texto: "resumen", criterio: "", instrucciones: "",
+    lista: {titulo: "Plazos", columnas: ["Qué", "A quién afecta", "Plazo (fecha)", "Dónde se solicita"], instrucciones: "Solo convocatorias, solicitudes y plazos con fecha."}},
+  "Tabla diaria: titular y resumen de cada artículo": {salida: "tabla", texto: "resumen", criterio: "", instrucciones: "", lista: undefined},
 };
 
 let token = "", cfg = null, original = "", sha = "", abiertos = new Set();
@@ -194,8 +216,8 @@ function desdeLector(nombre, url) {
   if (cfg.grupos.some(g => (g.feeds || []).some(f => f.url === url))) { alert(`«${nombre}» ya está en un grupo con IA.`); return; }
   let id = slug(nombre) || "grupo", n = 2; const base = id;
   while (cfg.grupos.some(g => g.id === id)) id = `${base}-${n++}`;
-  cfg.grupos.push({id, titulo: nombre, tipo: "filtro", dias_ventana: 14, resumir: true,
-                   criterio: Object.values(PLANTILLAS.filtro)[0], feeds: [{nombre, url}], horas: [7]});
+  cfg.grupos.push({id, titulo: nombre, tipo: "personalizado", salida: "entradas", texto: "original", dias_ventana: 14,
+                   feeds: [{nombre, url}], horas: [7]});
   abiertos.add(id);
   setTimeout(() => { marcarCambios(); const c = [...document.querySelectorAll("#grupos .caja")].pop(); if (c) c.scrollIntoView({behavior: "smooth"}); }, 100);
 }
@@ -232,7 +254,7 @@ function aYaml(c) {
   const cab = `# ─────────────────────────────────────────────────────────────
 #  feeds-ia · configuración
 #  Lo más cómodo es editarla desde el Panel (panel.html).
-#  Tipos de grupo: noticias (tabla) · eventos (agenda) · filtro (feed filtrado) · portadas
+#  Tipos de grupo: personalizado (a medida) · noticias · eventos (agenda) · filtro · portadas
 #  Opciones de grupo o de feed: excluir_palabras, incluir_palabras, palabras_en_texto
 # ─────────────────────────────────────────────────────────────
 
@@ -340,9 +362,11 @@ function editorGrupo(g, i) {
 
   const selTipo = el("select", {onchange: e => { const nuevo = e.target.value; if (nuevo === g.tipo) return;
       if (nuevo === "portadas") { g.periodicos = g.periodicos || []; } else { g.feeds = g.feeds || []; }
-      if (nuevo === "filtro") { g.criterio = g.criterio || Object.values(PLANTILLAS.filtro)[0]; } else { g.contexto = g.contexto || Object.values(PLANTILLAS[nuevo])[0]; }
+      if (nuevo === "personalizado") { g.salida = g.salida || "entradas"; g.texto = g.texto || "original"; }
+      else if (nuevo === "filtro") { g.criterio = g.criterio || Object.values(PLANTILLAS.filtro)[0]; } else { g.contexto = g.contexto || Object.values(PLANTILLAS[nuevo])[0]; }
       g.tipo = nuevo; pintar(); marcarCambios(); }},
     ...Object.entries(TIPOS).map(([k, v]) => el("option", {value: k, textContent: v, selected: g.tipo === k})));
+  if (g.tipo === "personalizado") return editorMedida(g, i, selTipo, cambio, num, palabras, url);
   const partes = [
     campo("Título", el("input", {value: g.titulo || "", oninput: e => { g.titulo = e.target.value; cambio(); }})),
     campo("Tipo", selTipo, "Filtro: feed normal con lo que te interesa · Noticias: resumen en entradas o tabla · Eventos: agenda · Portadas: periódicos"),
@@ -386,6 +410,62 @@ function editorGrupo(g, i) {
     el("div", {className: "fila", style: "justify-content:space-between;margin-top:6px"},
       el("span", {className: "fila"},
         el("button", {className: "mini", textContent: "↑ Subir grupo", onclick: () => { if (i) { [cfg.grupos[i - 1], cfg.grupos[i]] = [cfg.grupos[i], cfg.grupos[i - 1]]; pintar(); marcarCambios(); } }})),
+      el("button", {className: "mini peligro", textContent: "Eliminar grupo", onclick: () => {
+        if (confirm(`¿Eliminar el grupo «${g.titulo}»? Su feed dejará de actualizarse.`)) { cfg.grupos.splice(i, 1); pintar(); marcarCambios(); } }})));
+  return el("div", {style: "margin-top:8px"}, ...partes);
+}
+
+function editorMedida(g, i, selTipo, cambio, num, palabras, url) {
+  g.feeds = g.feeds || [];
+  const area = (clave, ph, filas = 3) => el("textarea", {value: (g[clave] || "").trim(), placeholder: ph, rows: filas,
+    oninput: e => { g[clave] = e.target.value || undefined; cambio(); }});
+  const sel = (clave, opciones, def, alCambiar) => el("select", {onchange: e => { g[clave] = e.target.value; cambio(); if (alCambiar) alCambiar(); }},
+    ...opciones.map(([v, t]) => el("option", {value: v, textContent: t, selected: (g[clave] || def) === v})));
+  const recetas = el("select", {onchange: e => { const r = RECETAS[e.target.value]; if (!r) return;
+      for (const [k, v] of Object.entries(r)) { if (v === undefined) delete g[k]; else g[k] = JSON.parse(JSON.stringify(v)); }
+      pintar(); cambio(); }},
+    el("option", {value: "", textContent: "Empezar desde una receta…"}), ...Object.keys(RECETAS).map(k => el("option", {value: k, textContent: k})));
+  g.lista = g.lista || undefined;
+  const li = () => (g.lista = g.lista || {titulo: "", columnas: []});
+  const limpiarLista = () => { if (g.lista && !g.lista.titulo && !(g.lista.columnas || []).length && !g.lista.instrucciones) delete g.lista; };
+  const rec = g.salida === "recopilacion";
+  const partes = [
+    campo("Título", el("input", {value: g.titulo || "", oninput: e => { g.titulo = e.target.value; cambio(); }})),
+    campo("Tipo", selTipo, "A medida: combina lo que quieras de abajo. Lo que dejes vacío no se usa (y no gasta IA)."),
+    campo("Receta", recetas, "Rellena los campos de abajo de una vez; luego puedes retocarlos."),
+    el("details", {open: true}, el("summary", {textContent: "Cuándo se actualiza"}), editorCalendario(g, cambio)),
+    campo("Cómo aparece", sel("salida", [["entradas", "Una entrada por artículo (como el feed original)"], ["tabla", "Una entrada al día con una tabla de lo nuevo"],
+      ["recopilacion", "Recopilación: una sola entrada que repasa los últimos días (en los días del calendario)"]], "entradas", pintar),
+      rec ? "Ejemplo: marca solo el jueves en el calendario y 7 días abajo → cada jueves, un resumen de la semana con enlaces." : ""),
+    campo(rec ? "Días que repasa cada recopilación" : "Mantener artículos de los últimos (días)", num("dias_ventana", rec ? 7 : 14)),
+  ];
+  if (!rec) partes.push(campo("Qué muestra cada artículo", sel("texto", [["original", "El texto original, igual"], ["original+resumen", "Resumen arriba + texto original"],
+      ["resumen", "Solo un resumen y el enlace"], ["traducir", "Traducido al español"]], "original"),
+      "En el feed público nunca va el texto completo (solo resumen y enlace); en tu Lector sí."));
+  partes.push(
+    campo(rec ? "Indicaciones para la recopilación" : "Qué añadir al final de cada artículo (opcional)",
+      area("instrucciones", rec ? "Cómo organizarla, qué destacar, qué omitir…" : "P. ej.: «Añade 3 ideas para usarlo en clase» o «Resume en 3 puntos y di si hay fechas importantes»"),
+      rec ? "" : "Lo que escriba la IA aparece debajo del artículo, separado por una línea."),
+    campo("Qué te interesa (opcional)", area("criterio", "ME INTERESA: …\nNO ME INTERESA: …"), "Si lo dejas vacío, no filtra nada."));
+  if (!rec) partes.push(campo("Con lo que te interesa menos", sel("si_no_interesa", [["quitar", "Quitarlo"], ["resumir", "Dejarlo, pero solo resumido"],
+      ["agrupar", "Juntarlo en una entrada al final del día"], ["dejar", "Dejarlo igual"]], "quitar")));
+  if (!rec) partes.push(el("details", {open: !!g.lista}, el("summary", {textContent: "Lista que extraer de cada artículo (opcional)"}),
+    el("p", {className: "m", textContent: "Por ejemplo, todos los podcasts o libros que recomienda. Sale como tabla al final del artículo (o en la tabla del día)."}),
+    campo("Título de la lista", el("input", {value: (g.lista || {}).titulo || "", placeholder: "Podcasts recomendados",
+      oninput: e => { li().titulo = e.target.value; limpiarLista(); cambio(); }})),
+    campo("Columnas (separadas por comas)", el("input", {value: ((g.lista || {}).columnas || []).join(", "), placeholder: "Nombre, De qué va, Productora, Plataforma",
+      oninput: e => { li().columnas = e.target.value.split(",").map(x => x.trim()).filter(Boolean); limpiarLista(); cambio(); }}), "El enlace se añade solo si aparece en el texto."),
+    campo("Indicaciones (opcional)", el("input", {value: (g.lista || {}).instrucciones || "",
+      oninput: e => { li().instrucciones = e.target.value || undefined; limpiarLista(); cambio(); }}))));
+  partes.push(el("details", {}, el("summary", {textContent: "Contexto general para la IA (opcional)"}),
+    area("contexto", "Quién eres, para qué lo lees, tono… (vale para todo lo anterior)")));
+  partes.push(el("label", {className: "campo", textContent: "Feeds"}), editorFuentes(g.feeds, "feeds", false, cambio),
+    el("details", {}, el("summary", {textContent: "Filtro por palabras (sin gastar IA)"}),
+      campo("Descartar si el título contiene", palabras("excluir_palabras")),
+      campo("Dejar pasar solo si el título contiene alguna", palabras("incluir_palabras"))));
+  partes.push(el("p", {className: "m", style: "margin-top:12px"}, "Feed: ", el("code", {textContent: url})),
+    el("div", {className: "fila", style: "justify-content:space-between;margin-top:6px"},
+      el("button", {className: "mini", textContent: "↑ Subir grupo", onclick: () => { if (i) { [cfg.grupos[i - 1], cfg.grupos[i]] = [cfg.grupos[i], cfg.grupos[i - 1]]; pintar(); marcarCambios(); } }}),
       el("button", {className: "mini peligro", textContent: "Eliminar grupo", onclick: () => {
         if (confirm(`¿Eliminar el grupo «${g.titulo}»? Su feed dejará de actualizarse.`)) { cfg.grupos.splice(i, 1); pintar(); marcarCambios(); } }})));
   return el("div", {style: "margin-top:8px"}, ...partes);
@@ -458,9 +538,10 @@ $("crear-grupo").onclick = () => {
   if (!titulo) return mostrar("err-nuevo", "Escribe un título para el grupo.");
   let id = slug(titulo) || "grupo", n = 2; const base = id;
   while (cfg.grupos.some(g => g.id === id)) id = `${base}-${n++}`;
-  const primera = Object.values(PLANTILLAS[tipo])[0];
+  const primera = Object.values(PLANTILLAS[tipo] || {})[0];
   const g = {id, titulo, tipo};
-  if (tipo === "filtro") Object.assign(g, {dias_ventana: 14, resumir: true, criterio: primera, feeds: []});
+  if (tipo === "personalizado") Object.assign(g, {salida: "entradas", texto: "original", dias_ventana: 14, horas: [7], feeds: []});
+  else if (tipo === "filtro") Object.assign(g, {dias_ventana: 14, resumir: true, criterio: primera, feeds: []});
   else if (tipo === "portadas") Object.assign(g, {horas: [7], titulares_por_periodico: 20, contexto: primera, periodicos: []});
   else Object.assign(g, {dias_ventana: tipo === "eventos" ? 21 : 30, contexto: primera, feeds: []});
   cfg.grupos.push(g); abiertos.add(id); $("nuevo-titulo").value = ""; mostrar("err-nuevo", "");

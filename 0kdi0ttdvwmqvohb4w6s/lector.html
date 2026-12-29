@@ -201,11 +201,13 @@ let feeds = {actualizado: "", carpetas: [], feeds: []};
 const articulos = new Map();            // feedId → [art]
 let usuario = {leidos: {}, vistas: {}, fijados: {}, abrir: {}, guardados: {}, luego: {}}, usuarioSha = null, usuarioSucio = false;
 let vista = {tipo: "todo", id: null};
-let soloNoLeidos = true, marcarAlPasar = true;
-try { const p = JSON.parse(localStorage.getItem("lector-prefs") || "{}"); marcarAlPasar = p.marcarAlPasar ?? true; } catch (e) {}
+let soloNoLeidos = true, marcarAlPasar = false;
+// Por defecto, NO se marca nada al pasar de largo (solo al entrar o al deslizar). Versión 2 de las preferencias:
+// quien tenía la opción antigua activada por defecto vuelve a tenerla desactivada; se puede activar en Ajustes.
+try { const p = JSON.parse(localStorage.getItem("lector-prefs") || "{}"); marcarAlPasar = p.v === 2 ? !!p.marcarAlPasar : false; } catch (e) {}
 // Al entrar, siempre «Todo · No leídos» (la vista elegida solo dura mientras la app está abierta)
 vista = {tipo: "todo", id: null}; soloNoLeidos = true;
-const guardarPrefs = () => { try { localStorage.setItem("lector-prefs", JSON.stringify({soloNoLeidos, marcarAlPasar, vista})); } catch (e) {} };
+const guardarPrefs = () => { try { localStorage.setItem("lector-prefs", JSON.stringify({v: 2, soloNoLeidos, marcarAlPasar, vista})); } catch (e) {} };
 
 function toast(t, ms = 2600) { const e = $("#toast"); e.textContent = t; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", ms); }
 function estado(t) { $("#estado").textContent = t || ""; }
@@ -239,6 +241,7 @@ async function sincronizar(manual) {
     estado(feeds.actualizado ? `Datos de las ${new Date(feeds.actualizado).toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"})}` : "");
     pintarTodo();
     if (manual) toast(hechas ? `${hechas} feeds actualizados` : "Ya estaba al día");
+    despertar();
   } catch (e) {
     estado(e.status === 401 ? "El token no es válido." : e.status === 404 ? "Aún no hay datos (espera a la próxima ejecución)." : `Sin conexión (${e.message}). Mostrando lo guardado.`);
   } finally { sincronizando = false; }
@@ -294,6 +297,21 @@ async function subirUsuario() {
 }
 /* Al volver a la app (el móvil suele dejarla abierta en segundo plano): si llevaba más de un minuto fuera,
    vuelve a «Todo · No leídos», recarga y sube arriba, como si se abriera de nuevo. */
+/* GitHub a veces se salta las ejecuciones programadas. Si al abrir el Lector los datos tienen más de 70 minutos
+   (entre las 6 y las 23 h), deja un aviso en disparo/ que lanza la actualización, y vuelve a cargar a los 4 minutos. */
+async function despertar() {
+  const edad = Date.now() - new Date(feeds.actualizado || 0).getTime(), h = new Date().getHours();
+  let ultimo = 0; try { ultimo = +localStorage.getItem("lector-despertar") || 0; } catch (e) {}
+  if (edad < 70 * 60e3 || h < 6 || h >= 23 || Date.now() - ultimo < 25 * 60e3) return;
+  try {
+    localStorage.setItem("lector-despertar", String(Date.now()));
+    let sha; try { sha = (await gh("/contents/disparo/despertar.txt?ref=main")).sha; } catch (e) {}
+    await gh("/contents/disparo/despertar.txt", {method: "PUT", body: JSON.stringify({message: "Despertar desde el Lector [despertar]", branch: "main",
+      content: a64(new Date().toISOString() + "\n"), ...(sha ? {sha} : {})})});
+    estado(`Datos de las ${new Date(feeds.actualizado).toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"})} · actualizando en GitHub (unos 3 min)…`);
+    setTimeout(() => sincronizar(), 4 * 60e3);
+  } catch (e) { /* sin permiso de escritura o sin conexión: no pasa nada */ }
+}
 let ocultoDesde = 0;
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { ocultoDesde = Date.now(); subirUsuario(); return; }
@@ -603,6 +621,8 @@ function abrir(a, f) {
   }
   actual = {a, f};
   if (!leido(a)) { a._fijado = true; marcar(a); }
+  document.querySelectorAll(".it").forEach(n => { if (n._art === a) n.classList.add("leido"); });
+  actualizarContadores();
   const conImagenEnTexto = a.html && a.imagen && a.html.includes(a.imagen);
   $("#art-feed").textContent = f.nombre;
   $("#art").innerHTML = `<h2>${esc(a.titulo)}</h2><div class="m">${esc(a.sitio || f.nombre)} · ${new Date(a.fecha).toLocaleString("es-ES", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"})}${a.palabras > 200 ? ` · ${Math.max(1, Math.round(a.palabras / 200))} min de lectura` : ""}</div>` +
